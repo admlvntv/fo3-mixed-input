@@ -1,6 +1,6 @@
 # Architecture
 
-## Now
+## How the plugin runs
 
 1. FOSE scans `Data\FOSE\Plugins\*.dll` and loads each DLL
    (`vendor/fose/src/fose/fose/PluginManager.cpp`, `FindPluginDirectory` and
@@ -9,14 +9,21 @@
    opens its log, records the exe file version and the FOSE and runtime versions,
    and returns false unless the runtime is 1.7.0.3.
 3. FOSE calls `FOSEPlugin_Load`. The plugin reads `fo3_mixed_input.ini` next to
-   the DLL and installs the look hook.
+   the DLL, sets up the tuning log if it is on, and installs the look hook. The
+   hook checks that the game's code at the hook site is the expected 7 bytes
+   before it patches anything; if not, it logs why and leaves the game as it was.
 4. Every frame the player look code reaches the hook where its stick and mouse
    paths meet (`notes/addresses.md`, "Look hook site"). In gamepad mode the hook
    adds the mouse's X and Y counts, times `fMouseScaleX`/`fMouseScaleY`, to the
-   stick's X and Y. Fractions left by the factors carry over to the next frame.
-   The game then applies invert-Y and `fMouseSensitivity` to the sum, as it
-   does to the mouse in keyboard mode. Outside gamepad mode the hook does
-   nothing, because the game already reads the mouse there.
+   stick's X and Y. With `bMouseIgnoreZoom=1` it first divides the mouse counts
+   by the factor the game is about to multiply the turn by ("Look turn scale"),
+   so zoom does not slow the mouse. Fractions left by the factors carry over to
+   the next frame. The game then applies invert-Y and `fMouseSensitivity` to the
+   sum, as it does to the mouse in keyboard mode. Outside gamepad mode the hook
+   does nothing, because the game already reads the mouse there.
+5. With `bTuningLog=1`, the hook also hands each frame to the tuning log, which
+   logs the dots per 360 worked out from the settings, and measures each full
+   turn from the player's heading ("Look heading read").
 
 | File | Purpose |
 | --- | --- |
@@ -25,15 +32,23 @@
 | `src/log.cpp` | Log file next to the DLL, rewritten on each launch |
 | `src/settings.cpp` | Reads the INI |
 | `src/look_hook.cpp` | The look hook: the patch, the asm stub and the mouse add |
+| `src/zoom.h` | Reads the game's zoom turn factor, for `bMouseIgnoreZoom` |
+| `src/tuning_log.cpp` | The tuning log, for `bTuningLog` |
 | `src/game.h` | Game addresses the plugin uses, each named after its entry in `notes/addresses.md` |
-| `data/fo3_mixed_input.ini` | Sample INI; `deploy.sh` copies it if the game folder has none |
 | `src/version.cpp` | Version of the running exe |
+| `data/fo3_mixed_input.ini` | Sample INI, shipped with releases; `deploy.sh` copies it if the game folder has none |
 
-## Not yet checked
+## Tested in game
 
-- Whether the hook works in game. Nothing has run it yet.
-- Menus: the hook sits in the same code as the stick look, so it should be
-  quiet whenever the stick doesn't turn the camera. That is not tested.
+- Mouse and right stick turn the camera together in first and third person.
+- Menus (Pip-Boy, pause) do not move the camera behind them.
+- Invert-Y applies to the mouse too.
+- With `bMouseIgnoreZoom=1`, a full turn takes the same mouse counts with no
+  weapon and aiming several weapons, scoped or not.
+
+## Known limits
+
 - Hold-to-orbit mode (flag `0x0107BA67`, while the view button is held) passes
   through the hook too, but the game drops its vertical look in gamepad mode.
-  Left alone on purpose. Ordinary third person works.
+  Left alone on purpose.
+- Only exe 1.7.0.3 (runtime `0x01070030`). See `notes/decisions.md`.
