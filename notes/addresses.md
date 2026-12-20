@@ -316,7 +316,7 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   be9184  call   ecx                        ; GetDeviceState
   ```
   The mouse branch tests only that the device exists. It reads the mouse every frame whatever the control mode, so the game must drop the mouse later, where the state is used. Callers: `0x006198AE`, `0x006E2519`, `0x006E2558`, `0x006E444D`, `0x006E49F8` (all `call 0xbe8fd0`)
-- Open: which caller is the main per-frame one. What sets `this+0x00`, which forces the pad flag off when non-zero
+- Open: which caller is the main per-frame one. `this+0x00` is set by `SetControllerOff` (`0x00621870`, see "360 Controller option")
 
 ### OSInputGlobals mouse state
 
@@ -352,7 +352,7 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   be81a0  ret    0x4
   ```
   13 callers (`call 0xbe8170`): `0x0061F9F2`, `0x0061FA01`, `0x0062773D`, `0x00627746`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E`, `0x0076EF4C`, `0x0076EF59`, `0x0077C24D`, `0x0077C25C`, `0x0077C269`. Outside the poll and the constructor, no other code reads `+0x1B24` or `+0x1B28` directly
-- Open: which caller feeds the camera look, and what gamepad check sits there. The pairs (X then Y) are the likely look code. `0x0062773D` is near the XInputGetState call at `0x00627691`
+- Open: answered for the camera look: `0x0077C24D`/`0x0077C25C`/`0x0077C269` (see "Look input source switch"), taken only when `IsGamepadMode` is false. `0x0062773D`/`0x00627746` in `0x006275F0` throw their results away: `eax` is not read before `62775d: call 0x619620` or `627767: mov ecx,[esi+0x28]` overwrites it. `0x0076EF4C`/`0x0076EF59` (in `0x0076EF30`) add X and Y times `fMouseSensitivity` to `[this+0x718]`/`[this+0x71C]` with no gamepad check; which camera that is (a free or debug camera?) is not checked. `0x0061F9F2`, `0x0061FA01`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E` are not looked at
 
 ### XInput pad state
 
@@ -371,7 +371,7 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   be7f40  movsx  eax,WORD PTR ds:0x11795aa  ; sThumbLY
   ```
   Other readers of `0x011795C0`: `0x00BE7F4A`, `0x00BE7F5D`, `0x00BE8C30`, `0x00BE92F0`, `0x00BE9392`, `0x00BE95E9`, `0x00BE97BA`, `0x00BE9851`
-- Open: whether this byte is what the game means by gamepad mode, or whether that lives elsewhere (a menu setting, or a check in the look code). The readers above are the place to start
+- Open: answered: it is not what the look code checks. Gamepad mode is `IsGamepadMode` (`0x00477B00`), which reads `0x01075B28` and `0x01075CAC` (see "Gamepad mode"). This byte only gates the stick getters at `0x00BE7EE0`, and it reads 0 while the "360 Controller" option is off, because the option also sets `OSInputGlobals+0x00`
 
 ## Gamepad mode
 
@@ -512,8 +512,8 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77c0af  call   0xbe7ee0                   ; right stick Y
   77c0bd  cmp    eax,0x21f1                 ; dead zone 8689
   ...                                       ; float scaling, ftol at 0xc00690
-  77c233  mov    DWORD PTR [esp+0x14],esi   ; Y
   77c21d  mov    DWORD PTR [esp+0x18],eax   ; X
+  77c233  mov    DWORD PTR [esp+0x14],esi   ; Y
   77c249  jmp    0x77c276
   77c24b  push   0x1
   77c24d  call   0xbe8170                   ; GetMouseAxis(1)
