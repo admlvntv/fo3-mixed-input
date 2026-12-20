@@ -136,3 +136,108 @@ be missed, but neither found any `mov` that reads these IAT slots.
 - Found: 2026-12-20, objdump, REA `xrefs`
 - Evidence: REA `xrefs 0xc21ce0` → `["0xbe9df8","0xbe9e37","0xbe9e75","0xbea5ee"]`. objdump: `be9df8: call 0xc21ce0`, `be9e37: call 0xc21ce0`, `be9e75: call 0xc21ce0`, `bea5ee: call 0xc21ce0`
 - Open: these set rumble, so they matter less to this plugin. Recorded only to map the input code around `0x00BE9xxx`
+
+## Input globals object
+
+Method for this section: a linear `objdump -d -M intel` of `.text`, grepped for
+the addresses. Vtable slots and struct layouts are checked against the Windows
+SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
+
+### g_OSInputGlobals
+
+- Kind: address
+- Value: `0x011795C4`, a global `OSInputGlobals*` (in `.data` past the raw data, so zero at load). The object is 0x1C04 bytes
+- Status: verified
+- Found: 2026-12-20, objdump
+- Evidence: the only writes are in `0x006E4F40` (create) and at `0x006E88FD`. The create function frees the old object, allocates 0x1C04 bytes, runs the constructor and stores the result:
+  ```
+  6e4f62  mov    ecx,DWORD PTR ds:0x11795c4
+  6e4f68  test   ecx,ecx
+  6e4f6a  je     0x6e4f7e
+  6e4f6c  mov    esi,ecx
+  6e4f6e  call   0xbea260                   ; destructor?
+  6e4f73  push   esi
+  6e4f74  mov    ecx,0x1090a78              ; heap
+  6e4f79  call   0x86ba60                   ; free
+  6e4f7e  push   0x1c04
+  6e4f83  mov    ecx,0x1090a78
+  6e4f88  call   0x86b930                   ; alloc
+  ...
+  6e4f9d  mov    ecx,DWORD PTR [esp+0x1c]   ; the create function's argument
+  6e4fa1  push   ecx
+  6e4fa2  mov    ecx,eax                    ; this = new block
+  6e4fa4  call   0xbe9e80                   ; constructor
+  6e4fa9  jmp    0x6e4fad
+  6e4fab  xor    eax,eax
+  6e4fad  mov    ds:0x11795c4,eax
+  ```
+  29 instructions in `.text` reference `0x11795C4`
+- Lead: `vendor/fose/src/fose/fose/GameOSDepend.cpp:29` (`g_OSInputGlobals` for 1.7), `GameOSDepend.h:131` (`sizeof == 0x1C04` for 1.1.35 and later). Both match
+- Open: what `0x006E88FD` writes (likely the teardown storing NULL)
+
+### OSInputGlobals constructor
+
+- Kind: signature
+- Value: `0x00BE9E80`, `OSInputGlobals* __thiscall OSInputGlobals::OSInputGlobals(HINSTANCE hinst)`. Returns `this`, pops one stack argument
+- Status: verified
+- Found: 2026-12-20, objdump
+- Evidence: `be9eb6: mov esi,ecx` (this), `be9eb2: mov eax,[esp+0x5c]` passed as `hinst` to `DirectInput8Create` (see "DirectInput8Create call site"), and the end:
+  ```
+  bea22c  mov    BYTE PTR [esi],bl          ; this+0x00 = 0
+  bea22e  mov    eax,esi                    ; return this
+  ...
+  bea24e  ret    0x4
+  ```
+  Its only caller is `6e4fa4` (above). The type of the argument rests only on its use as `hinst`
+- Open: nothing
+
+### OSInputGlobals device fields
+
+- Kind: offset
+- Value: in `OSInputGlobals`: `+0x04` flags, `+0x08` `IDirectInput8A*`, `+0x2C` keyboard `IDirectInputDevice8A*`, `+0x30` mouse `IDirectInputDevice8A*`, `+0x18F4` count of DirectInput joysticks. Flag bits: `0x1` joysticks, `0x2` mouse, `0x4` keyboard, `0x8` background mouse
+- Status: verified
+- Found: 2026-12-20, objdump, `dinput.h`
+- Evidence: in the constructor, `IDirectInput8A` vtable `+0x0C` is `CreateDevice` and `+0x10` is `EnumDevices`; device vtable `+0x18` `SetProperty`, `+0x2C` `SetDataFormat`, `+0x34` `SetCooperativeLevel` (`dinput.h`, `IDirectInputDevice8A` method order). `0xD9B298` is the IAT slot of `USER32.dll!GetActiveWindow` (`pefile`). The GUID at `0x00EB9AF4` is `612b1d6fa0d5cf11bfc7444553540000` = `GUID_SysKeyboard`, at `0x00EB9AE4` `602b1d6fa0d5cf11bfc7444553540000` = `GUID_SysMouse` (`dinput.h:117-118`). Data formats: `0x00EB9A1C` has `dwDataSize` 0x100 (keyboard), `0x00EB960C` has `dwDataSize` 0x14, the size of `DIMOUSESTATE2`.
+  ```
+  be9edf  cmp    BYTE PTR ds:0x11795cc,0x1  ; bUse Joystick
+  be9ee6  jne    0xbe9f0c
+  be9eeb  or     DWORD PTR [esi+0x4],0x1
+  be9ef4  push   0x1                        ; DIEDFL_ATTACHEDONLY
+  be9ef6  push   esi                        ; pvRef = this
+  be9ef7  push   0xbe9900                   ; callback
+  be9efc  push   ebx                        ; dwDevType = 0
+  be9efd  push   eax
+  be9efe  call   edx                        ; IDirectInput8::EnumDevices
+  be9f00  cmp    DWORD PTR [esi+0x18f4],ebx
+  be9f06  jne    0xbe9f0c
+  be9f08  and    DWORD PTR [esi+0x4],0xfffffffe   ; none found: clear 0x1
+  ...
+  be9f1a  push   0xeb9af4                   ; GUID_SysKeyboard
+  be9f23  call   eax                        ; CreateDevice
+  be9f2d  or     DWORD PTR [esi+0x4],0x4
+  be9f31  mov    DWORD PTR [esi+0x2c],eax
+  be9f39  cmp    BYTE PTR ds:0x11795d8,0x1  ; bBackground Keyboard
+  be9f42  push   0x16                       ; NONEXCLUSIVE|FOREGROUND|NOWINKEY
+  ...
+  be9f55  push   0x15                       ; EXCLUSIVE|FOREGROUND|NOWINKEY
+  ...
+  bea087  cmp    BYTE PTR ds:0x11795e4,0x1  ; bBackground Mouse
+  bea08e  jne    0xbea094
+  bea090  or     DWORD PTR [esi+0x4],0x8
+  ...
+  bea0a2  push   0xeb9ae4                   ; GUID_SysMouse
+  bea0a8  call   edx                        ; CreateDevice
+  bea0ac  mov    ebp,0x2
+  bea0b7  or     DWORD PTR [esi+0x4],ebp
+  bea0ba  mov    DWORD PTR [esi+0x30],eax
+  bea0ce  test   BYTE PTR [esi+0x4],0x8
+  bea0d4  push   0x6                        ; NONEXCLUSIVE|FOREGROUND
+  bea0d8  push   0x5                        ; EXCLUSIVE|FOREGROUND
+  bea0da  call   DWORD PTR ds:0xd9b298      ; GetActiveWindow
+  bea0e7  call   edx                        ; SetCooperativeLevel
+  bea0f1  push   0xeb960c                   ; mouse data format
+  bea0f7  call   edx                        ; SetDataFormat
+  ```
+  `DISCL_*` values from `dinput.h:1230-1234`. The mouse is created whatever the control mode: nothing here checks for a gamepad
+- Lead: `vendor/fose/src/fose/fose/GameOSDepend.h:14-20` names the four flag bits the same way
+- Open: the callback `0x00BE9900` and the joystick array (from `+0x0C`, 4-byte stride)
