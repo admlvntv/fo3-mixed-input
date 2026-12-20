@@ -1,0 +1,54 @@
+# fo3-mixed-input
+
+A FOSE plugin (C++, 32-bit) for Fallout 3, exe 1.7.0.3. It keeps the game in
+gamepad mode and adds mouse movement as a second source for the camera look
+axis, so Steam Input can output a virtual controller plus mouse movement (gyro,
+trackpad) at the same time. The game ignores the mouse in gamepad mode; the
+plugin makes it stop ignoring it. Menus stay gamepad-driven. Settings live in an
+INI file.
+
+## Target
+
+- 32-bit x86, MSVC ABI (`i686-pc-windows-msvc`), static CRT, built with
+  `clang-cl` and `lld-link` on CachyOS.
+- FOSE v1.3 beta 2, runtime `0x01070030`. Steam currently ships exe 1.7.0.4, a
+  different build that FOSE does not support; see `notes/decisions.md`.
+- The game runs under Proton (Steam app 22370).
+
+## Commands
+
+```sh
+scripts/setup-toolchain.sh --accept-license  # once: MSVC CRT + Windows SDK
+scripts/fetch-vendor.sh                      # once: FOSE and xNVSE sources
+scripts/build.sh                             # build and verify the DLL is 32-bit
+scripts/deploy.sh --clear-log                # copy to Data/FOSE/Plugins, drop old log
+```
+
+`deploy.sh` has the game path built in; override it with `FO3_DIR`. The plugin
+logs to `Data/FOSE/Plugins/fo3_mixed_input.log`. After changing the toolchain
+file, delete `build/` so CMake configures again.
+
+A hook builds after every Edit or Write under `src/`. Edits made through Bash do
+not trigger it, so run `scripts/build.sh` yourself after those.
+
+## Rules
+
+- Never state a memory address, struct offset, or function signature from memory.
+  Every one is written to `notes/addresses.md` with its evidence (disassembly
+  snippet, cross-reference, or runtime log line) and a status of verified or
+  unverified.
+- Never commit game binaries or copyrighted game files.
+- Make small commits, one logical change each.
+- Stop and ask the user when a decision is theirs: design tradeoffs, and anything
+  that needs the game running.
+
+Values in `vendor/` are leads, not evidence. xNVSE describes a different game
+(New Vegas), and FOSE marks parts of its own structs as unchecked.
+
+## Layout
+
+- `src/`: the plugin. `fose_api.h` is the ABI transcribed from FOSE's source.
+- `notes/`: `addresses.md` (findings), `architecture.md`, `decisions.md`,
+  `xnvse-input-headers.md` (where to look in `vendor/`).
+- `vendor/`, `.toolchain/`, `build/`: gitignored, recreated by the scripts.
+- `.github/workflows/build.yml`: compiles with real MSVC.
