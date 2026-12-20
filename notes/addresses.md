@@ -241,3 +241,30 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   `DISCL_*` values from `dinput.h:1230-1234`. The mouse is created whatever the control mode: nothing here checks for a gamepad
 - Lead: `vendor/fose/src/fose/fose/GameOSDepend.h:16-19` names the four flag bits the same way
 - Open: the callback `0x00BE9900` and the joystick array (from `+0x0C`, 4-byte stride)
+
+### Controls settings next to g_OSInputGlobals
+
+- Kind: address
+- Value: four `Setting` objects of 0xC bytes (vtable `0x00DB8684`, value at `+0x4`, name at `+0x8`): `0x011795C8` `bUse Joystick:Controls` (default 1), `0x011795D4` `bBackground Keyboard:Controls` (default 1), `0x011795E0` `bBackground Mouse:Controls` (default 0), `0x011795EC` `fForegroundMouseMult:Controls`. So the byte `0x011795CC` the constructor tests is the value of `bUse Joystick`, `0x011795D8` of `bBackground Keyboard`, `0x011795E4` of `bBackground Mouse`
+- Status: verified
+- Found: 2026-12-20, objdump, `pefile` for the strings
+- Evidence: static initialisers call the bool `Setting` constructor `0x0043B8A0` (`__thiscall`, args name, value):
+  ```
+  d85cb0  push   0x1
+  d85cb2  push   0xea9494                   ; "bUse Joystick:Controls"
+  d85cb7  mov    ecx,0x11795c8
+  d85cbc  call   0x43b8a0
+  d85cd0  push   0x1
+  d85cd2  push   0xea94ac                   ; "bBackground Keyboard:Controls"
+  d85cd7  mov    ecx,0x11795d4
+  d85cdc  call   0x43b8a0
+  d85cf0  push   0x0
+  d85cf2  push   0xea94cc                   ; "bBackground Mouse:Controls"
+  d85cf7  mov    ecx,0x11795e0
+  d85cfc  call   0x43b8a0
+  d85d1a  push   0xea94e8                   ; "fForegroundMouseMult:Controls"
+  d85d1f  mov    ecx,0x11795ec
+  d85d24  call   0x430ff0                   ; float Setting constructor
+  ```
+  and in `0x0043B8A0`: `43b8d1: mov [esi+0x8],eax` (name), `43b8d4: mov [esi+0x4],cl` (value), `43b8d9: mov DWORD PTR [esi],0xdb8684` (vtable)
+- Open: `bUse Joystick` gates DirectInput joystick enumeration only. Whether it also affects XInput is unchecked: the XInput poll below does not read it. The INI loader that overwrites the defaults is not traced, and where `fForegroundMouseMult` is used is unknown
