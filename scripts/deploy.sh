@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Copies the built DLL to the game's Data/FOSE/Plugins.
+# Copies the built DLL, and the INI if there is none yet, to the game's
+# Data/FOSE/Plugins.
 # Usage: deploy.sh [--clear-log]
 # The game folder comes from FO3_DIR, or else from the gitignored file .fo3-dir
 # in the repo root, which holds just the path.
@@ -24,6 +25,13 @@ python3 "$root/scripts/verify-dll.py" "$dll"
 mkdir -p "$plugins"
 install -m 644 "$dll" "$plugins/"
 echo "deployed: $plugins/fo3_mixed_input.dll"
+# The INI is copied only once, so settings tuned in the game folder are kept.
+if [[ -f "$plugins/fo3_mixed_input.ini" ]]; then
+    echo "kept: $plugins/fo3_mixed_input.ini"
+else
+    install -m 644 "$root/data/fo3_mixed_input.ini" "$plugins/"
+    echo "deployed: $plugins/fo3_mixed_input.ini"
+fi
 if [[ "${1:-}" == --clear-log ]]; then
     rm -f "$plugins/fo3_mixed_input.log"
     echo "cleared: $plugins/fo3_mixed_input.log"

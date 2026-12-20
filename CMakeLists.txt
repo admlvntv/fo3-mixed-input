@@ -14,6 +14,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_library(fo3_mixed_input SHARED
     src/main.cpp
     src/log.cpp
+    src/settings.cpp
     src/version.cpp
     src/exports.def)
 target_compile_definitions(fo3_mixed_input PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
