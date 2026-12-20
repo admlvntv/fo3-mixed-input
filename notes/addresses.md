@@ -372,3 +372,106 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   ```
   Other readers of `0x011795C0`: `0x00BE7F4A`, `0x00BE7F5D`, `0x00BE8C30`, `0x00BE92F0`, `0x00BE9392`, `0x00BE95E9`, `0x00BE97BA`, `0x00BE9851`
 - Open: whether this byte is what the game means by gamepad mode, or whether that lives elsewhere (a menu setting, or a check in the look code). The readers above are the place to start
+
+## Gamepad mode
+
+Method for this section: the linear `objdump` of `.text`, grepped for the
+addresses. Setting names read with `pefile` from the `Setting` objects
+(vtable, value at `+0x4`, name at `+0x8`, as in "Controls settings next to
+g_OSInputGlobals").
+
+### IsGamepadMode
+
+- Kind: signature
+- Value: `0x00477B00`, `bool __cdecl IsGamepadMode()` (name ours). Returns 1 when the pad-connected byte `0x01075B28` is non-zero and the controller-off byte `0x01075CAC` is zero, else 0. No arguments
+- Status: verified
+- Found: 2026-12-20, objdump
+- Evidence:
+  ```
+  477b00  cmp    BYTE PTR ds:0x1075b28,0x0
+  477b07  je     0x477b18
+  477b09  cmp    BYTE PTR ds:0x1075cac,0x0
+  477b10  jne    0x477b18
+  477b12  mov    eax,0x1
+  477b17  ret
+  477b18  xor    eax,eax
+  477b1a  ret
+  ```
+  48 call sites (`grep -c 'call   0x477b00'`), among them the look code (see "Look input source switch") and the menu mode-change notifier `0x00621760` (`621852: call 0x477b00`, result passed to each menu's vtable `+0x44`)
+- Open: most of the 48 callers are not looked at. Patching this function would switch every one of them, menus included, to keyboard/mouse, so a fix belongs at the look call site instead
+
+### Pad connected byte
+
+- Kind: address
+- Value: `0x01075B28`, a byte: 1 when `XInputGetState(0, ...)` returned `ERROR_SUCCESS` on the interface manager's last poll. Not the same byte as `0x011795C0` in "XInput pad state"
+- Status: verified
+- Found: 2026-12-20, objdump
+- Evidence: the only two writes, both straight from an `XInputGetState` result:
+  ```
+  627673  push   0x0                        ; dwUserIndex = 0
+  627691  call   0x7f3746                   ; XInputGetState
+  627696  test   eax,eax
+  627698  sete   al
+  6276a2  mov    ds:0x1075b28,al
+  ...
+  629b2b  push   ebx                        ; ebx = 0, dwUserIndex
+  629b2c  call   0x7f3746                   ; XInputGetState
+  629b31  test   eax,eax
+  629b33  sete   cl
+  629b36  mov    BYTE PTR ds:0x1075b28,cl
+  ```
+  `0x006275F0` (the function holding `0x00627691`) keeps the previous value in `0x01075CE0`. When it changes it shows a message with the value of `sLostController` (`0x00F64EA8`, "The Xbox 360 Controller has been disconnected. Click OK to use the Keyboard/Mouse, ...") if the pad was connected before, else `sControllerOption` (`0x00F64EB4`, "Turn off 360 Controller in the Controls section of the Settings menu to switch back to Keyboard/Mouse."), then calls `0x00621760` with the new value:
+  ```
+  6276b6  mov    cl,BYTE PTR ds:0x1075ce0
+  6276bc  cmp    cl,al
+  6276be  je     0x627719
+  6276c0  cmp    cl,0x1
+  6276c5  jne    0x6276e1
+  6276cd  mov    edx,DWORD PTR ds:0xf64ea8   ; sLostController
+  ...
+  6276e6  mov    ecx,DWORD PTR ds:0xf64eb4   ; sControllerOption
+  6276f8  call   0x619700                   ; message box
+  6276fd  movzx  edx,BYTE PTR ds:0x1075b28
+  62770a  call   0x621760                   ; notify menus
+  ```
+- Open: which per-frame caller runs `0x006275F0`. It reads `this` from `ecx` and touches `0x01075B24`, which looks like the interface manager, but that is not checked
+
+### 360 Controller option
+
+- Kind: address
+- Value: `0x01075CAC`, a byte: 1 when the player has set Settings → Controls → "360 Controller" to off. Written only by `0x00621870`, `void __thiscall SetControllerOff(bool off)` (name ours, `this` is `*0x01075B24`), whose only caller is the option's callback `0x0067A4C0`
+- Status: verified
+- Found: 2026-12-20, objdump, `pefile`
+- Evidence: the setter also passes `!off` to the menu notifier and stores `off` in `OSInputGlobals+0x00`, the byte that makes the poll clear `0x011795C0` (see "OSInputGlobals poll"):
+  ```
+  621870  mov    ecx,DWORD PTR ds:0x1075b24
+  621877  mov    bl,BYTE PTR [esp+0x8]      ; off
+  62187b  test   bl,bl
+  62187d  sete   al
+  621880  mov    BYTE PTR ds:0x1075cac,bl
+  621886  push   eax
+  621887  call   0x621760                   ; notify menus
+  62188c  mov    ecx,DWORD PTR ds:0x107a0d4
+  621892  call   0x6e4eb0                   ; returns g_OSInputGlobals, see below
+  621897  mov    BYTE PTR [eax],bl          ; OSInputGlobals+0x00 = off
+  62189a  ret    0x4
+  ```
+  The callback:
+  ```
+  67a4dc  cmp    DWORD PTR [ecx+0x14],0x1   ; option value
+  67a4e0  mov    ecx,DWORD PTR ds:0x1075b24
+  67a4e6  sete   bl
+  67a4e9  test   bl,bl
+  67a4eb  sete   dl
+  67a4ee  push   edx                        ; off = (value != 1)
+  67a4ef  call   0x621870
+  ```
+  It is registered with the label at `0x00F64EC0`, the value of the game setting `sDisableXBoxController` (`0x00F64EBC`, default "360 Controller"), and the values `sOn`/`sOff`:
+  ```
+  682f01  mov    edx,DWORD PTR ds:0xf62d60   ; sOn
+  682f07  mov    ecx,DWORD PTR ds:0xf62d6c   ; sOff
+  682f0e  mov    edx,DWORD PTR ds:0xf64ec0   ; sDisableXBoxController
+  682f1d  push   0x67a4c0                   ; callback
+  682f24  call   0x67a6c0                   ; add option
+  ```
+- Open: that option value 1 means "on" is read from the code, not seen in the menu. `0x006E4EB0` is assumed to return `g_OSInputGlobals` because the same pattern (`mov ecx,[0x107a0d4]; call 0x6e4eb0`) precedes `GetMouseAxis` calls; its body was not read. Whether the option is saved to the INI and under what name is unknown
