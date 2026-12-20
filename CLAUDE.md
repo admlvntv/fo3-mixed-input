@@ -43,6 +43,9 @@ not trigger it, so run `scripts/build.sh` yourself after those.
 - Do each piece of work on its own branch made from an up-to-date `main`, never
   on `main` itself. It reaches `main` through a GitHub pull request, and CI runs
   only there. The user merges; Claude never merges. Do not squash.
+- Start every PR description with "In plain words": what was found or changed,
+  for a reader who doesn't read addresses, offsets or disassembly. Repeat it in
+  the chat report at the end of the branch.
 - Stop and ask the user when a decision is theirs: design tradeoffs, and anything
   that needs the game running.
 
