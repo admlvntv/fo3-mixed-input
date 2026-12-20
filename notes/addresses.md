@@ -675,6 +675,15 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   tuning: full turn: measured 9433.1 dots per 360 (9452 counts, 360.7 degrees); computed 9424.8 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.333333)
   ```
   Measured and computed agree within 0.1%, so the turn is in radians and the formula holds. f observed: 0.733333 unzoomed (all five unzoomed lines), 0.333333 with the sniper scope, about 0.508 at the end of one turn with the assault rifle scope (that turn's f changed during it, so its measured value is a mix). The last line of the run had f 1 at its end, while zooming in or out (not known which)
+- Second runtime check, 2026-12-20, same settings, with `bMouseIgnoreZoom=1`: the look hook divides the mouse counts by f, read at the hook the way above, before it adds them. If f is what the game multiplies the turn by in the same frame, every turn takes 2π / (fMouseScaleX × fMouseSensitivity) = 3141.6 counts whatever the zoom. The user turned full circles with no weapon, aiming a pistol, an assault rifle and a scoped sniper rifle; all 13 lines measured 3136.5 to 3144.6:
+  ```
+  settings: fMouseScaleX=1 fMouseScaleY=1 bMouseIgnoreZoom=1 bTuningLog=1
+  tuning: full turn: measured 3141.6 dots per 360 (3179 counts, 364.3 degrees); computed 3141.6 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.733333)
+  tuning: full turn: measured 3141.4 dots per 360 (3142 counts, 360.1 degrees); computed 3141.6 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.508444)
+  tuning: full turn: measured 3141.5 dots per 360 (3142 counts, 360.1 degrees); computed 3141.6 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.488889)
+  tuning: full turn: measured 3136.5 dots per 360 (3143 counts, 360.7 degrees); computed 3141.6 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.333333)
+  ```
+  So the f read at the hook is the factor the game applies in that frame, also while it changes (the turns where it changed during the circle measured 3141.7 to 3144.6)
 - Open: what the floats behind f are, and so why f is 0.733333 unzoomed (0.733333 = 55/75 and 0.333333 = 25/75, which fits a fixed 75 divided by the current field of view, unchecked). Whether f depends on the user's field of view setting
 
 ### Look heading read
