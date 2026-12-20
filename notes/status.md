@@ -3,46 +3,34 @@
 Where the work stands, so any session on any machine can pick up from here.
 Update this file at the end of every branch, in that branch's PR.
 
-Last updated: 2026-12-20 (the guide).
+Last updated: 2026-12-20.
 
 ## In plain words
 
-The plugin adds mouse movement (gyro, trackpad) to the right stick's camera look
-in gamepad mode. It works in the game (tested 2026-12-20). Settings are in
-`fo3_mixed_input.ini`: `fMouseScaleX`/`fMouseScaleY` scale the mouse per axis.
+The plugin is feature-complete and tested in game. In gamepad mode it adds
+mouse movement (Steam Input gyro, flick stick, trackpad) to the right stick's
+camera look, with one dots per 360 for every weapon, aiming or not. The README
+is the entry point for players; `docs/steam-input.md` is the setup guide.
 
-Merged in PR #9, tested in game on 2026-12-20: one dots per 360
-(mouse counts for a full turn) for Steam Input's gyro and flick stick, with
-every weapon, aiming or not.
-
-- The game slows the camera turn by the zoom: a little even unzoomed, and more
-  while aiming down the sights, by a different amount per weapon. With
-  `bMouseIgnoreZoom=1` (`[Look]`, the default) the plugin undoes that for the
-  mouse only. The right stick keeps the game's behavior.
-- Dots per 360 = 2π / (`fMouseScaleX` × `fMouseSensitivity`). At the game's
-  sensitivity of 0.002 and `fMouseScaleX` 1 that is 3142. In the test, full
-  turns with no weapon, a pistol, an assault rifle and a scoped sniper rifle
-  all measured 3136 to 3145.
-- With `bTuningLog=1` (`[Debug]`, off by default) the log gives that number
-  worked out from the settings, and measured on every full turn.
-- Not the plugin's doing, but needed: KDE accelerated Steam's virtual mouse
-  devices, which made fast flicks and sweeps turn further than slow ones. They
-  were set to KDE's flat acceleration profile (in `~/.config/kcminputrc`) on
-  2026-12-20, which fixed it. On a new machine, check that first.
-
-`docs/steam-input.md` (branch `steam-input-guide`) is the user guide: the
-KDE flat profile, working out the number, and the Steam layout (Gyro To Mouse,
-Flick Stick, Pixels Per 360°). The Steam menu names come from Valve's 2023
-beta notes and community guides, not from a check on this machine.
-
-**Next step:** the user merges the guide's PR.
+**Next step:** none planned. See the ideas below.
 
 ## Open pull requests
 
-Check them first with `gh pr list`. If one that the next branch depends on is
-still open, ask the user before branching.
+Check them with `gh pr list`. If one that the next branch depends on is still
+open, ask before branching.
 
-- `steam-input-guide`: the Steam Input setup guide.
+## Known limits
+
+- Exe 1.7.0.3 only, because FOSE supports nothing newer. Steam ships 1.7.0.4;
+  see `notes/decisions.md`.
+- Hold-to-orbit mode drops vertical look in gamepad mode ("Hold-to-orbit look
+  flags" in `notes/addresses.md`). Left alone on purpose.
+- On Linux the desktop may accelerate Steam's virtual mouse, which makes fast
+  turns go further than slow ones. `docs/steam-input.md` says how to turn it
+  off on KDE Plasma.
+- Developed and tested on an exe downgraded with the Fallout Anniversary
+  Patcher. A stock 1.7.0.3 exe has not been compared against it; the hook
+  refuses to patch if its 7 bytes differ, and logs why.
 
 ## Test in game (repeat after changes to the hook)
 
@@ -61,25 +49,19 @@ still open, ask the user before branching.
    aiming several weapons. Every `tuning: full turn` line should measure the
    same dots per 360 as the computed one.
 
-## Next branch (proposal)
-
-Nothing is planned. Ideas, for the user to pick from:
+## Ideas for later
 
 - Find what the two floats behind the zoom factor are, so the notes can say
   whether the field of view setting matters (with `bMouseIgnoreZoom=1` it no
   longer changes the dots per 360).
-- Check the guide's Steam menu names against the Steam client, and correct
-  them if they moved.
-
-Left alone on purpose: hold-to-orbit mode ("Hold-to-orbit look flags"), where
-the game drops vertical look in gamepad mode. It only matters while the view
-button is held.
+- Check the Steam menu names in `docs/steam-input.md` against the Steam client.
+  They come from Valve's 2023 beta notes and community guides.
 
 ## How the work is done
 
-- One small branch per chat session: a few small commits, then a PR the user
-  merges. Propose the scope at the start of the session and confirm it.
-- The user asked for the reverse engineering to be done directly in the
+- One small branch per chat session: a few small commits, then a PR the
+  maintainer merges. Propose the scope at the start of the session and confirm it.
+- The maintainer asked for the reverse engineering to be done directly in the
   session, not delegated to the `re-analyst` agent.
 - Commits and PRs carry no attribution lines.
 
