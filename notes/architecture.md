@@ -34,6 +34,6 @@
 - Whether the hook works in game. Nothing has run it yet.
 - Menus: the hook sits in the same code as the stick look, so it should be
   quiet whenever the stick doesn't turn the camera. That is not tested.
-- A second look branch (flag `0x0107BA67`, possibly third person) passes
+- Hold-to-orbit mode (flag `0x0107BA67`, while the view button is held) passes
   through the hook too, but the game drops its vertical look in gamepad mode.
-  Left for later.
+  Left alone on purpose. Ordinary third person works.

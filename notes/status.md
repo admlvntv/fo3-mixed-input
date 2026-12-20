@@ -24,7 +24,7 @@ The plugin now has its first real feature, and it works in the game (tested
   menus work, and invert-Y flips both. The user chose to keep it that way: it
   matches keyboard mode. A negative `fMouseScaleY` un-inverts only the mouse.
 
-**Next step:** merge the PR, then pick from the proposals below.
+**Next step:** merge the PR, then the tuning log below, in a new chat.
 
 ## Open pull requests
 
@@ -46,12 +46,30 @@ still open, ask the user before branching.
    mouse movement in gamepad mode, one `look hook: first mouse add` line.
 6. Tune `fMouseScaleX`/`fMouseScaleY` in the INI (read at startup).
 
-## Next branch (proposal)
+## Next branch (proposal): tuning log for dots per 360
 
-- The second look branch (`0x0107BA67`, possibly third person), where the game
-  drops vertical look in gamepad mode. The hook already adds the mouse there,
-  but the game throws away its Y.
-- Per-frame debug logging behind an INI switch, if tuning needs numbers.
+The user wants numbers for tuning Steam Input's gyro and flick stick, in
+particular dots per 360 (mouse counts for one full turn). Agreed on 2026-12-20
+to do this in a new chat. Branch from `main` once PR #8 (`look-mouse-hook`) is
+merged; if it is still open, ask the user.
+
+What is known (`notes/addresses.md`, "Look turn scale"): a horizontal count
+turns the player by `fMouseScaleX` × `fMouseSensitivity` × f, where f is 1
+unless zoomed (guess). If the turn is in radians, dots per 360 =
+2π / (`fMouseScaleX` × `fMouseSensitivity`). Units and f are unverified.
+
+Proposed scope, to confirm with the user:
+
+1. An INI switch, off by default, for a tuning log that writes the live
+   `fMouseSensitivity` and the dots per 360 worked out from it, and a measured
+   dots per 360: counts added against the change in the player's heading read
+   from the game (vtable `+0x2BC` on the look handler's `this`; check first).
+2. The user turns a few times unzoomed, then aiming/scoped, and the log
+   settles the units and what zoom does.
+
+Left alone on purpose: hold-to-orbit mode ("Hold-to-orbit look flags"), where
+the game drops vertical look in gamepad mode. It only matters while the view
+button is held.
 
 ## How the work is done
 
