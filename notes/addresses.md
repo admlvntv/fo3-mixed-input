@@ -15,8 +15,8 @@ here before adding the first entry:
   `exe file version: 1.7.0.3` and `runtime version: 0x01070030`.
 
 This is not the stock exe. It is the exe as the Fallout Anniversary Patcher
-leaves it, which the user ran to downgrade from 1.7.0.4 (the user said so on
-2026-12-20). The patcher's `Patcher.exe` and `xdelta3.exe` are in the game
+leaves it; the development copy was downgraded from 1.7.0.4 with it on
+2026-12-20. The patcher's `Patcher.exe` and `xdelta3.exe` are in the game
 folder. The result has a loader stub: an extra section `.code q` at `0x0136B000`
 (0x1000 bytes, RX) is the entry point. It loads FOSE and then jumps to the
 original entry point at `0x00C05FCF`:
@@ -325,7 +325,7 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
 - Status: verified
 - Found: 2026-12-20, objdump, `dinput.h:2004` (`DIMOUSESTATE2` = `lX`, `lY`, `lZ`, `rgbButtons[8]`, 0x14 bytes)
 - Evidence: the `GetDeviceState(0x14, this+0x1B24)` call above, and the 5-dword copy from `+0x1B24` to `+0x1B38` at `be90ff`–`be9134`. Keyboard: `be909d: lea edi,[esi+0x18f8]`, `be90a3: lea eax,[esi+0x19f8]`, `be90ab: call 0xbffa60` (copy 0x100), then `GetDeviceState(0x100, edi)`
-- Open: these are relative deltas only if the device is in relative axis mode. The data format at `0x00EB960C` has `dwFlags` 2 (`DIDF_RELAXIS`, `dinput.h:626`), so they should be, and a runtime log confirms it: on 2026-12-20, in gamepad mode, the look hook logged `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`, small per-frame values that read as deltas, not positions. The user saw the camera turn with the mouse and not jump
+- Open: these are relative deltas only if the device is in relative axis mode. The data format at `0x00EB960C` has `dwFlags` 2 (`DIDF_RELAXIS`, `dinput.h:626`), so they should be, and a runtime log confirms it: on 2026-12-20, in gamepad mode, the look hook logged `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`, small per-frame values that read as deltas, not positions. In game, the camera turned with the mouse and did not jump
 
 ### Mouse axis getter
 
@@ -594,7 +594,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   - stick, `0x0107BA67` set: `77c05f`–`77c066` sets `edi` and `[esp+0x18]`, or `77c087`/`77c089` zeroes both; `[esp+0x14]` is still 0 from `77bfe0`, and `77c272` loads it into `esi`
   - mouse: `77c252 mov edi,eax` / `77c258 mov [esp+0x1c],edi` after one push (= `[esp+0x18]`); `77c272 mov esi,[esp+0x14]`
   Uses after the site: `77c4bb: test edi,edi`, `77c4ce: fild [esp+0x18]`, `77c61c: test esi,esi`, `77c620: fild [esp+0x14]`, `77c64d: test edi,edi`, `77c651: test esi,esi`
-- Open: in the `0x0107BA67` branch the right stick's Y goes to `[esp+0x1c]` (`77c03d: mov [esp+0x24],eax` after two pushes), the slot the mouse path fills with the wheel, and `esi` stays 0, so a hook here adds mouse X and Y in that branch too. What `0x0107BA67` means (third person?) is still not checked. Confirmed in game on 2026-12-20: the plugin log has `look hook: installed at 0x0077C276, stub at 0x79AA1F70` (so the 7 bytes matched before patching) and `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`. The user reports that mouse and stick together turn the camera in first person, menus work, and invert-Y flips both
+- Open: in the `0x0107BA67` branch the right stick's Y goes to `[esp+0x1c]` (`77c03d: mov [esp+0x24],eax` after two pushes), the slot the mouse path fills with the wheel, and `esi` stays 0, so a hook here adds mouse X and Y in that branch too. What `0x0107BA67` means (third person?) is still not checked. Confirmed in game on 2026-12-20: the plugin log has `look hook: installed at 0x0077C276, stub at 0x79AA1F70` (so the 7 bytes matched before patching) and `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`. In game, mouse and stick together turn the camera in first person, menus work, and invert-Y flips both
 
 ### Hold-to-orbit look flags
 
@@ -624,7 +624,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   78a5ca  mov    BYTE PTR ds:0x107ba67,0x0
   ```
   `pefile` at `0x00F5E970`: vtable `0xDB3A94`, value `0x3E800000` (0.25), name "fVanityModeDelay". Other writes: `76cc37` and `76cc68` clear both flags
-- Open: what control 13 is; which function `0x0078A4A5` is in and who calls it. The user reported on 2026-12-20 that ordinary third person works with the hook, so this mode is not ordinary third person
+- Open: what control 13 is; which function `0x0078A4A5` is in and who calls it. In game on 2026-12-20, ordinary third person worked with the hook, so this mode is not ordinary third person
 
 ### Look turn scale
 
@@ -667,7 +667,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77c62d  fmul   DWORD PTR [esp+0x24]       ; * f (0x20 + the push at 77c624)
   77c642  call   0x7654d0
   ```
-- Runtime check, 2026-12-20, with the tuning log (`bTuningLog=1`, `fMouseScaleX` 1, `fMouseSensitivity` 0.002). The user turned full circles with the right stick still: unzoomed, then scoped with the assault rifle, then with a scoped sniper rifle. "Computed" is 2π / (fMouseScaleX × fMouseSensitivity × f); "measured" is counts per 2π of change in the heading read through "Look heading read". Lines where f stayed the same during the turn:
+- Runtime check, 2026-12-20, with the tuning log (`bTuningLog=1`, `fMouseScaleX` 1, `fMouseSensitivity` 0.002). Full circles were turned with the right stick still: unzoomed, then scoped with the assault rifle, then with a scoped sniper rifle. "Computed" is 2π / (fMouseScaleX × fMouseSensitivity × f); "measured" is counts per 2π of change in the heading read through "Look heading read". Lines where f stayed the same during the turn:
   ```
   tuning: full turn: measured 4284.0 dots per 360 (4286 counts, 360.2 degrees); computed 4284.0 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.733333)
   tuning: full turn: measured 4284.0 dots per 360 (4568 counts, 383.9 degrees); computed 4284.0 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.733333)
@@ -675,7 +675,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   tuning: full turn: measured 9433.1 dots per 360 (9452 counts, 360.7 degrees); computed 9424.8 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.333333)
   ```
   Measured and computed agree within 0.1%, so the turn is in radians and the formula holds. f observed: 0.733333 unzoomed (all five unzoomed lines), 0.333333 with the sniper scope, about 0.508 at the end of one turn with the assault rifle scope (that turn's f changed during it, so its measured value is a mix). The last line of the run had f 1 at its end, while zooming in or out (not known which)
-- Second runtime check, 2026-12-20, same settings, with `bMouseIgnoreZoom=1`: the look hook divides the mouse counts by f, read at the hook the way above, before it adds them. If f is what the game multiplies the turn by in the same frame, every turn takes 2π / (fMouseScaleX × fMouseSensitivity) = 3141.6 counts whatever the zoom. The user turned full circles with no weapon, aiming a pistol, an assault rifle and a scoped sniper rifle; all 13 lines measured 3136.5 to 3144.6:
+- Second runtime check, 2026-12-20, same settings, with `bMouseIgnoreZoom=1`: the look hook divides the mouse counts by f, read at the hook the way above, before it adds them. If f is what the game multiplies the turn by in the same frame, every turn takes 2π / (fMouseScaleX × fMouseSensitivity) = 3141.6 counts whatever the zoom. Full circles were turned with no weapon, aiming a pistol, an assault rifle and a scoped sniper rifle; all 13 lines measured 3136.5 to 3144.6:
   ```
   settings: fMouseScaleX=1 fMouseScaleY=1 bMouseIgnoreZoom=1 bTuningLog=1
   tuning: full turn: measured 3141.6 dots per 360 (3179 counts, 364.3 degrees); computed 3141.6 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.733333)
@@ -684,7 +684,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   tuning: full turn: measured 3136.5 dots per 360 (3143 counts, 360.7 degrees); computed 3141.6 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.333333)
   ```
   So the f read at the hook is the factor the game applies in that frame, also while it changes (the turns where it changed during the circle measured 3141.7 to 3144.6)
-- Open: what the floats behind f are, and so why f is 0.733333 unzoomed (0.733333 = 55/75 and 0.333333 = 25/75, which fits a fixed 75 divided by the current field of view, unchecked). Whether f depends on the user's field of view setting
+- Open: what the floats behind f are, and so why f is 0.733333 unzoomed (0.733333 = 55/75 and 0.333333 = 25/75, which fits a fixed 75 divided by the current field of view, unchecked). Whether f depends on the field of view setting
 
 ### Look heading read
 
