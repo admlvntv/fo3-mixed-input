@@ -325,7 +325,7 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
 - Status: verified
 - Found: 2026-12-20, objdump, `dinput.h:2004` (`DIMOUSESTATE2` = `lX`, `lY`, `lZ`, `rgbButtons[8]`, 0x14 bytes)
 - Evidence: the `GetDeviceState(0x14, this+0x1B24)` call above, and the 5-dword copy from `+0x1B24` to `+0x1B38` at `be90ff`–`be9134`. Keyboard: `be909d: lea edi,[esi+0x18f8]`, `be90a3: lea eax,[esi+0x19f8]`, `be90ab: call 0xbffa60` (copy 0x100), then `GetDeviceState(0x100, edi)`
-- Open: these are relative deltas only if the device is in relative axis mode. The data format at `0x00EB960C` has `dwFlags` 2 (`DIDF_RELAXIS`, `dinput.h:626`), so they should be, but nothing has been checked at runtime
+- Open: these are relative deltas only if the device is in relative axis mode. The data format at `0x00EB960C` has `dwFlags` 2 (`DIDF_RELAXIS`, `dinput.h:626`), so they should be, and a runtime log confirms it: on 2026-12-20, in gamepad mode, the look hook logged `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`, small per-frame values that read as deltas, not positions. The user saw the camera turn with the mouse and not jump
 
 ### Mouse axis getter
 
@@ -573,3 +573,98 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   ```
   `0x007654D0` adds its argument to `[this+0x20]` and calls `0x00765440`: `7654d0: fld DWORD PTR [ecx+0x20]`, `7654d4: fadd DWORD PTR [esp+0x8]`, `7654e3: call 0x765440`. `0x00765400` gets a value from `this` vtable `+0x2BC`, adds its argument, and passes it to vtable `+0x2C4`
 - Open: whether `[this+0x20]` is pitch and vtable `+0x2BC`/`+0x2C4` get and set heading (they would be, if `this` is the player's `Actor`). Which camera state the second branch is (third person or VATS look?). Neither is checked at runtime
+
+### Look hook site
+
+- Kind: address
+- Value: `0x0077C276`, the first instruction all paths of the look switch share: `cmp BYTE PTR ds:0x107bcd0,0x0` (7 bytes `80 3D D0 BC 07 01 00`, the `bInvertYValues` value), followed by `je 0x77c285` at `0x0077C27D`. Here X is in both `edi` and `[esp+0x18]`, and Y is in both `esi` and `[esp+0x14]`, on every path. Later code uses both copies: the registers to decide whether to turn, and the stack slots for the amount, so a hook that changes X or Y must write both
+- Status: verified
+- Found: 2026-12-20, objdump (raw bytes with `--start-address=0x77c26e`; jump targets grepped across all of `.text`)
+- Evidence: the bytes:
+  ```
+  77c272:	8b 74 24 14          	mov    esi,DWORD PTR [esp+0x14]
+  77c276:	80 3d d0 bc 07 01 00 	cmp    BYTE PTR ds:0x107bcd0,0x0
+  77c27d:	74 06                	je     0x77c285
+  77c27f:	f7 de                	neg    esi
+  77c281:	89 74 24 14          	mov    DWORD PTR [esp+0x14],esi
+  ```
+  Jumps that reach it, from all of `.text` (`grep -E '(j[a-z]+|call) +0x77c27[6-9a-c]$'`): `77c0ea: je 0x77c276`, `77c241: je 0x77c276`, `77c249: jmp 0x77c276`, plus the fall-through from the mouse path at `0x0077C272` and `77c08d: jmp 0x77c272`. Nothing references `0x77c277`–`0x77c27c`, so overwriting the 7 bytes with a 5-byte `jmp` and 2 `nop`s breaks no jump.
+  X and Y in registers and stack agree on each path:
+  - stick, both axes: `77c09c`–`77c0ab` sets `edi` and `[esp+0x20]` after two pushes (= `[esp+0x18]`); `77c0c8 xor edi,edi` / `77c0ca mov [esp+0x18],edi`; `77c0e2 mov esi,[esp+0x14]` before `77c0ea`; `77c21b mov edi,eax` / `77c21d mov [esp+0x18],eax`; `77c231 mov esi,eax` / `77c233 mov [esp+0x14],esi`; the negations at `77c239`/`77c23b` and `77c243`/`77c245` write both
+  - stick, `0x0107BA67` set: `77c05f`–`77c066` sets `edi` and `[esp+0x18]`, or `77c087`/`77c089` zeroes both; `[esp+0x14]` is still 0 from `77bfe0`, and `77c272` loads it into `esi`
+  - mouse: `77c252 mov edi,eax` / `77c258 mov [esp+0x1c],edi` after one push (= `[esp+0x18]`); `77c272 mov esi,[esp+0x14]`
+  Uses after the site: `77c4bb: test edi,edi`, `77c4ce: fild [esp+0x18]`, `77c61c: test esi,esi`, `77c620: fild [esp+0x14]`, `77c64d: test edi,edi`, `77c651: test esi,esi`
+- Open: in the `0x0107BA67` branch the right stick's Y goes to `[esp+0x1c]` (`77c03d: mov [esp+0x24],eax` after two pushes), the slot the mouse path fills with the wheel, and `esi` stays 0, so a hook here adds mouse X and Y in that branch too. What `0x0107BA67` means (third person?) is still not checked. Confirmed in game on 2026-12-20: the plugin log has `look hook: installed at 0x0077C276, stub at 0x79AA1F70` (so the 7 bytes matched before patching) and `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`. The user reports that mouse and stick together turn the camera in first person, menus work, and invert-Y flips both
+
+### Hold-to-orbit look flags
+
+- Kind: address
+- Value: `0x0107BA67`, a byte set while control 13 (`0xd`, our reading: the first/third person toggle) is held, and `0x0107BA5B`, a byte set when that hold starts orbit mode. Released before `fVanityModeDelay` (`0x00F5E970`, 0.25), the hold counts as a tap that switches the view. While `0x0107BA67` is set in gamepad mode, the look code sends the right stick's Y to the zoom/wheel slot `[esp+0x1c]` (see "Look hook site"), and the rotation code drops Y (see "Look rotation apply")
+- Status: verified (the writes and the delay setting); unverified (that control 13 is the view toggle, and what the camera does in this mode)
+- Found: 2026-12-20, objdump, `pefile` (setting name)
+- Evidence: in `0x0078A3xx` (the function is not named):
+  ```
+  78a453  push   0x1
+  78a455  push   0xd
+  78a459  call   0xbe97a0                   ; control 13 state
+  ...
+  78a4a5  mov    BYTE PTR ds:0x107ba67,0x1
+  78a4be  call   0x775430
+  78a4d4  mov    BYTE PTR ds:0x107ba5b,0x1
+  78a4f7  fld    DWORD PTR ds:0x107ba70     ; held time
+  78a4fd  fadd   DWORD PTR [ebp+0x8]
+  78a500  fstp   DWORD PTR ds:0x107ba70
+  ...                                       ; released:
+  78a543  mov    BYTE PTR ds:0x107ba5b,0x0
+  78a552  mov    ecx,0xf5e970               ; fVanityModeDelay
+  78a557  call   0x401eb0
+  78a55c  fld    DWORD PTR ds:0x107ba70
+  78a562  fld    DWORD PTR [eax]
+  78a564  fcompp
+  78a5ca  mov    BYTE PTR ds:0x107ba67,0x0
+  ```
+  `pefile` at `0x00F5E970`: vtable `0xDB3A94`, value `0x3E800000` (0.25), name "fVanityModeDelay". Other writes: `76cc37` and `76cc68` clear both flags
+- Open: what control 13 is; which function `0x0078A4A5` is in and who calls it. The user reported on 2026-12-20 that ordinary third person works with the hook, so this mode is not ordinary third person
+
+### Look turn scale
+
+- Kind: address
+- Value: the turn passed to `0x00765400` (heading) is X × `fMouseSensitivity` (`0x0107BCE0`) × f, and the one passed to `0x007654D0` (pitch) is Y × `fMouseSensitivity` × f. f is 1, unless the float at `0x0116DA00` is greater than the float at `[*0x0107A224 + 0xBC]`, in which case f is the second divided by the first. The heading turn is applied only when `ebp` vtable `+0x214` returns 0 (4 takes another path that writes `[ebp+0x640]`)
+- Status: verified (the arithmetic); unverified (the units of the turn, what the two floats behind f are; our guess is default and current field of view, so f would scale the turn when zoomed)
+- Found: 2026-12-20, objdump
+- Evidence:
+  ```
+  77c3dc  fld    DWORD PTR ds:0x116da00
+  77c3e2  mov    ecx,DWORD PTR ds:0x107a224
+  77c3e8  fstp   DWORD PTR [esp+0x2c]
+  77c3ec  fld    DWORD PTR [ecx+0xbc]
+  77c3f2  fstp   DWORD PTR [esp+0x30]
+  77c3f6  fld1
+  77c3f8  fstp   DWORD PTR [esp+0x20]       ; f = 1
+  77c3fc  fld    DWORD PTR [esp+0x30]
+  77c400  fld    DWORD PTR [esp+0x2c]
+  77c404  fcom   st(1)
+  77c408  test   ah,0x41
+  77c40b  jne    0x77c415                   ; [0x116da00] <= [ecx+0xbc]: keep 1
+  77c40d  fdivp  st(1),st
+  77c40f  fstp   DWORD PTR [esp+0x20]       ; f = [ecx+0xbc] / [0x116da00]
+  ...
+  77c4ce  fild   DWORD PTR [esp+0x18]       ; X
+  77c4db  fmul   DWORD PTR ds:0x107bce0     ; fMouseSensitivity
+  77c4e1  fstp   DWORD PTR [esp+0x80]
+  77c534  mov    edx,DWORD PTR [ebp+0x0]
+  77c537  mov    eax,DWORD PTR [edx+0x214]
+  77c53d  call   eax
+  77c53f  cmp    eax,0x4
+  77c5ab  test   eax,eax
+  77c5ad  jne    0x77c61c                   ; not 0: no heading turn
+  77c5b9  fld    DWORD PTR [esp+0x80]       ; X * sens stays on the FPU stack
+  ...                                       ; (77c5c0-77c5fd: |X*sens| / (sens*const) to 0xf6ea2c, popped)
+  77c5ff  fmul   DWORD PTR [esp+0x20]       ; * f
+  77c617  call   0x765400
+  77c620  fild   DWORD PTR [esp+0x14]       ; Y
+  77c627  fmul   DWORD PTR ds:0x107bce0     ; fMouseSensitivity
+  77c62d  fmul   DWORD PTR [esp+0x24]       ; * f (0x20 + the push at 77c624)
+  77c642  call   0x7654d0
+  ```
+- Open: whether the heading is in radians (then dots per 360 = 2π / (fMouseScaleX × fMouseSensitivity) unzoomed). Proposed check: read the heading through `ebp` vtable `+0x2BC` (called at `77c426` with one argument 0, result on the FPU stack) before and after a turn and compare with the counts added
