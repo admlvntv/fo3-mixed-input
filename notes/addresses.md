@@ -668,3 +668,48 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77c642  call   0x7654d0
   ```
 - Open: whether the heading is in radians (then dots per 360 = 2π / (fMouseScaleX × fMouseSensitivity) unzoomed). Proposed check: read the heading through `ebp` vtable `+0x2BC` (called at `77c426` with one argument 0, result on the FPU stack) before and after a turn and compare with the counts added
+
+### Look heading read
+
+- Kind: signature
+- Value: `float __thiscall GetHeading(this, int)`, at vtable `+0x2BC` of the look handler's `this`, which is in `ebp` at the look hook site (`0x0077C276`) and through all of case 0. The look code calls it with 0, the result comes back on the FPU stack, and the callee pops its one argument. `0x00765400` turns the heading by adding to that value and passing it to vtable `+0x2C4`, so a read at the next frame's hook gives the heading after this frame's turn. The look code also stores the read in `0x0107BA1C` (and pitch from `[this+0x20]`, via `0x00765430`, in `0x0107BA14`). The plugin does not use that copy: `0x007868C7` writes it again right after one caller's call to the look handler, so how old it is depends on the caller
+- Status: verified (the calling convention, `ebp` = `this`, and the stores); unverified (that the value is the heading in radians)
+- Found: 2026-12-20, objdump, `pefile` (constants)
+- Evidence:
+  ```
+  77b3b0  mov    ebp,ecx                    ; look handler entry: this
+  ...                                       ; no write to ebp in 77bfb8-77c617
+  77c419  mov    edx,DWORD PTR [ebp+0x0]
+  77c41c  mov    eax,DWORD PTR [edx+0x2bc]
+  77c422  push   0x0
+  77c424  mov    ecx,ebp
+  77c426  call   eax
+  77c428  fstp   DWORD PTR ds:0x107ba1c
+  77c42e  mov    ecx,ebp
+  77c430  call   0x765430                   ; fld [ecx+0x20]; ret
+  77c435  fstp   DWORD PTR ds:0x107ba14
+  ```
+  The callee pops the argument: in `0x00765400`, after `push esi; push edi` and the call, the function's own argument is read at `[esp+0xc]`, so the `push 0x0` is gone:
+  ```
+  765400  push   esi
+  765401  push   edi
+  765402  mov    esi,ecx
+  765404  mov    edi,DWORD PTR [esi]
+  765406  mov    eax,DWORD PTR [edi+0x2bc]
+  76540c  push   0x0
+  76540e  call   eax
+  765410  fadd   DWORD PTR [esp+0xc]         ; + turn
+  765414  mov    edx,DWORD PTR [edi+0x2c4]
+  765428  call   edx                        ; set
+  ```
+  The other caller that writes the copy:
+  ```
+  7868b3  call   0x77b3a0                   ; look handler
+  7868b8  mov    edx,DWORD PTR [ebp+0x0]
+  7868bb  mov    eax,DWORD PTR [edx+0x2bc]
+  7868c1  push   0x0
+  7868c5  call   eax
+  7868c7  fstp   DWORD PTR ds:0x107ba1c
+  ```
+  Radians, a lead: the pitch setter `0x00765440` clamps against `0xE17CA0`/`0xE17CA4` (`pefile`: -1.5533431 and 1.5533431, ±89° in radians) and, in some states, 40.0 (`0xF5EB78`) × 0.0174532924 (`0xDC2DF0`, π/180)
+- Open: the units of the heading, and whether it wraps at 2π. The tuning log (`bTuningLog`) measures them: its "measured" and "computed" dots per 360 agree only if the heading is in radians
