@@ -3,8 +3,8 @@ name: log-triage
 description: Read the plugin log after a test run and summarize what fired and what did not. Use when the user says they ran the game, reports a crash, or asks what the log says.
 ---
 
-The log is `Data/FOSE/Plugins/fo3_mixed_input.log` in the game folder. The default
-game folder is in `scripts/deploy.sh`; `FO3_DIR` overrides it.
+The log is `Data/FOSE/Plugins/fo3_mixed_input.log` in the game folder. The game
+folder is in `.fo3-dir` in the repo root; `FO3_DIR` overrides it.
 
 1. Check the log's modification time against the test run. An old log says nothing
    about this run.

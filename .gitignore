@@ -25,6 +25,9 @@ Fallout*.ini
 # Python
 __pycache__/
 
+# Local path to the game folder, read by scripts/deploy.sh
+/.fo3-dir
+
 # Local Claude Code settings
 /.claude/settings.local.json
 /.claude/worktrees/

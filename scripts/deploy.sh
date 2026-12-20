@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # Copies the built DLL to the game's Data/FOSE/Plugins.
-# Usage: deploy.sh [--clear-log]    Override the game folder with FO3_DIR.
+# Usage: deploy.sh [--clear-log]
+# The game folder comes from FO3_DIR, or else from the gitignored file .fo3-dir
+# in the repo root, which holds just the path.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-game="${FO3_DIR:?set FO3_DIR to the game folder}"
+game="${FO3_DIR:-}"
+if [[ -z "$game" && -f "$root/.fo3-dir" ]]; then
+    game="$(<"$root/.fo3-dir")"
+fi
+[[ -n "$game" ]] || { echo "game folder not set: set FO3_DIR or write the path to $root/.fo3-dir" >&2; exit 1; }
 dll="$root/build/fo3_mixed_input.dll"
 plugins="$game/Data/FOSE/Plugins"
 
@@ -11,7 +17,7 @@ case "${1:-}" in
     ""|--clear-log) ;;
     *) echo "usage: $0 [--clear-log]" >&2; exit 1 ;;
 esac
-[[ -f "$game/Fallout3.exe" ]] || { echo "no Fallout3.exe in: $game (set FO3_DIR)" >&2; exit 1; }
+[[ -f "$game/Fallout3.exe" ]] || { echo "no Fallout3.exe in: $game (check FO3_DIR or .fo3-dir)" >&2; exit 1; }
 python3 "$root/scripts/verify-dll.py" "$dll"
 [[ -f "$game/fose_1_7.dll" ]] || echo "warning: fose_1_7.dll is not in the game folder; FOSE will not load the plugin" >&2
 

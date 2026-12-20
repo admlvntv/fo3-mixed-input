@@ -24,7 +24,8 @@ scripts/build.sh                             # build and verify the DLL is 32-bi
 scripts/deploy.sh --clear-log                # copy to Data/FOSE/Plugins, drop old log
 ```
 
-`deploy.sh` has the game path built in; override it with `FO3_DIR`. The plugin
+`deploy.sh` reads the game path from the gitignored file `.fo3-dir` in the repo
+root; `FO3_DIR` overrides it. The plugin
 logs to `Data/FOSE/Plugins/fo3_mixed_input.log`. After changing the toolchain
 file, delete `build/` so CMake configures again.
 
