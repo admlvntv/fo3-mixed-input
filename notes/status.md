@@ -11,24 +11,26 @@ The plugin adds mouse movement (gyro, trackpad) to the right stick's camera look
 in gamepad mode. It works in the game (tested 2026-12-20). Settings are in
 `fo3_mixed_input.ini`: `fMouseScaleX`/`fMouseScaleY` scale the mouse per axis.
 
-New on the `tuning-log` branch, tested in game on 2026-12-20: a tuning log for
-setting up Steam Input's gyro and flick stick. With `bTuningLog=1` under
-`[Debug]`, the log gives the dots per 360 (mouse counts for one full turn),
-worked out from the settings and measured from full turns.
+New on the `tuning-log` branch, tested in game on 2026-12-20: one dots per 360
+(mouse counts for a full turn) for Steam Input's gyro and flick stick, with
+every weapon, aiming or not.
 
-What the test showed:
+- The game slows the camera turn by the zoom: a little even unzoomed, and more
+  while aiming down the sights, by a different amount per weapon. With
+  `bMouseIgnoreZoom=1` (`[Look]`, the default) the plugin undoes that for the
+  mouse only. The right stick keeps the game's behavior.
+- Dots per 360 = 2π / (`fMouseScaleX` × `fMouseSensitivity`). At the game's
+  sensitivity of 0.002 and `fMouseScaleX` 1 that is 3142. In the test, full
+  turns with no weapon, a pistol, an assault rifle and a scoped sniper rifle
+  all measured 3136 to 3145.
+- With `bTuningLog=1` (`[Debug]`, off by default) the log gives that number
+  worked out from the settings, and measured on every full turn.
+- Not the plugin's doing, but needed: KDE accelerated Steam's virtual mouse
+  devices, which made fast flicks and sweeps turn further than slow ones. They
+  were set to KDE's flat acceleration profile (in `~/.config/kcminputrc`) on
+  2026-12-20, which fixed it. On a new machine, check that first.
 
-- The worked-out and measured numbers agree, within 0.1%. So the formula is
-  right: dots per 360 = 2π / (`fMouseScaleX` × `fMouseSensitivity` × f).
-- f, the zoom factor, is not 1 when unzoomed, as we had guessed. It was
-  0.733333 unzoomed and 0.333333 with the sniper scope. With the game's
-  sensitivity at 0.002 and `fMouseScaleX` 1, that is 4284 dots per 360 unzoomed
-  and 9425 with the sniper scope. Zoom slows the turn, the way the game does it
-  in keyboard mode.
-- What f is made of (we guess a fixed 75 divided by the field of view) is not
-  checked.
-
-**Next step:** the user merges PR #9. Then, if wanted, the next branch below.
+**Next step:** the user merges PR #9.
 
 ## Open pull requests
 
@@ -41,7 +43,8 @@ still open, ask the user before branching.
 
 1. `scripts/build.sh`, then `scripts/deploy.sh --clear-log`. This also puts
    `fo3_mixed_input.ini` in `Data/FOSE/Plugins` if it isn't there. An INI that
-   is already there is kept, so add `[Debug]` / `bTuningLog=1` to it by hand.
+   is already there is kept: add new keys to it by hand (missing keys take
+   their defaults).
 2. Start the game with a controller, and the "360 Controller" option on.
 3. In first person, move the mouse (or the gyro). The camera should turn. The
    right stick should still turn it, and both at once should add up.
@@ -49,36 +52,19 @@ still open, ask the user before branching.
    that invert-Y applies to the mouse.
 5. The log should have `look hook: installed at 0x0077C276` and, after the first
    mouse movement in gamepad mode, one `look hook: first mouse add` line.
-6. Tune `fMouseScaleX`/`fMouseScaleY` in the INI (read at startup).
-
-### Tuning log test
-
-With `bTuningLog=1`, right stick untouched:
-
-1. Unzoomed, turn a few full circles with the mouse, at different speeds. Each
-   full circle writes a `tuning: full turn` line. The measured number should
-   stay the same across speeds, and should match the computed one if the turn
-   is in radians.
-2. Aim down the sights, and with a scoped weapon, and turn a full circle each.
-   The zoom factor in those lines says whether zoom slows the turn.
-3. Note what is held at each line, and send the log.
-
-What the lines settle: the units of the heading ("Look heading read" in
-`notes/addresses.md`) and what the zoom factor f is ("Look turn scale").
-Things that would make a measurement wrong: the stick moving (the plugin
-starts over), a pause over 250 ms (starts over), and states where the game
-does not turn the heading (vtable `+0x214` not 0, see "Look turn scale").
+6. With `bTuningLog=1`, right stick still: turn full circles with no weapon and
+   aiming several weapons. Every `tuning: full turn` line should measure the
+   same dots per 360 as the computed one.
 
 ## Next branch (proposal)
 
-Open choices, for the user:
+Nothing is planned. Ideas, for the user to pick from:
 
-- Steam Input wants one dots per 360 number, but the game's changes with zoom.
-  An INI option could cancel f for the mouse, so gyro turns the same amount
-  zoomed and unzoomed (flick stick stays exact while aiming), or keep it as it
-  is now (gyro is slower while aiming, as with a real mouse).
-- Find what the two floats behind f are, so the log can say whether the
-  field of view setting changes the unzoomed number.
+- Find what the two floats behind the zoom factor are, so the notes can say
+  whether the field of view setting matters (with `bMouseIgnoreZoom=1` it no
+  longer changes the dots per 360).
+- A short how-to for setting up Steam Input with the plugin: the dots per 360,
+  and the KDE flat profile.
 
 Left alone on purpose: hold-to-orbit mode ("Hold-to-orbit look flags"), where
 the game drops vertical look in gamepad mode. It only matters while the view
