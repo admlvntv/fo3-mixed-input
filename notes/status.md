@@ -3,7 +3,7 @@
 Where the work stands, so any session on any machine can pick up from here.
 Update this file at the end of every branch, in that branch's PR.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-20 (the guide).
 
 ## In plain words
 
@@ -11,7 +11,7 @@ The plugin adds mouse movement (gyro, trackpad) to the right stick's camera look
 in gamepad mode. It works in the game (tested 2026-12-20). Settings are in
 `fo3_mixed_input.ini`: `fMouseScaleX`/`fMouseScaleY` scale the mouse per axis.
 
-New on the `tuning-log` branch, tested in game on 2026-12-20: one dots per 360
+Merged in PR #9, tested in game on 2026-12-20: one dots per 360
 (mouse counts for a full turn) for Steam Input's gyro and flick stick, with
 every weapon, aiming or not.
 
@@ -30,14 +30,19 @@ every weapon, aiming or not.
   were set to KDE's flat acceleration profile (in `~/.config/kcminputrc`) on
   2026-12-20, which fixed it. On a new machine, check that first.
 
-**Next step:** the user merges PR #9.
+`docs/steam-input.md` (branch `steam-input-guide`) is the user guide: the
+KDE flat profile, working out the number, and the Steam layout (Gyro To Mouse,
+Flick Stick, Pixels Per 360°). The Steam menu names come from Valve's 2023
+beta notes and community guides, not from a check on this machine.
+
+**Next step:** the user merges the guide's PR.
 
 ## Open pull requests
 
 Check them first with `gh pr list`. If one that the next branch depends on is
 still open, ask the user before branching.
 
-- `tuning-log`: the tuning log.
+- `steam-input-guide`: the Steam Input setup guide.
 
 ## Test in game (repeat after changes to the hook)
 
@@ -63,8 +68,8 @@ Nothing is planned. Ideas, for the user to pick from:
 - Find what the two floats behind the zoom factor are, so the notes can say
   whether the field of view setting matters (with `bMouseIgnoreZoom=1` it no
   longer changes the dots per 360).
-- A short how-to for setting up Steam Input with the plugin: the dots per 360,
-  and the KDE flat profile.
+- Check the guide's Steam menu names against the Steam client, and correct
+  them if they moved.
 
 Left alone on purpose: hold-to-orbit mode ("Hold-to-orbit look flags"), where
 the game drops vertical look in gamepad mode. It only matters while the view
