@@ -23,6 +23,7 @@ constexpr DWORD kMaxGapMs = 250;
 
 bool g_enabled = false;
 float g_scaleX = 1.0f;
+bool g_ignoreZoom = true;
 
 bool g_havePrevious = false;
 DWORD g_previousTick = 0;
@@ -42,10 +43,12 @@ float MouseSensitivity()
     return *reinterpret_cast<const float*>(game::kMouseSensitivityValue);
 }
 
-// Dots per 360 if the heading is in radians, or 0 if a factor is 0.
+// Dots per 360 (the heading is in radians), or 0 if a factor is 0. With
+// bMouseIgnoreZoom the look hook cancels the zoom factor for the mouse.
 double ComputedDotsPer360(float sensitivity, float turnScale)
 {
-    const double perCount = static_cast<double>(g_scaleX) * sensitivity * turnScale;
+    const double zoom = g_ignoreZoom ? 1.0 : turnScale;
+    const double perCount = static_cast<double>(g_scaleX) * sensitivity * zoom;
     return perCount == 0.0 ? 0.0 : std::fabs(kTwoPi / perCount);
 }
 
@@ -84,6 +87,7 @@ void InitTuningLog(const Settings& settings)
 {
     g_enabled = settings.tuningLog;
     g_scaleX = settings.mouseScaleX;
+    g_ignoreZoom = settings.mouseIgnoreZoom;
     if (g_enabled)
         log_file::Write("tuning: on; turn a full circle with the mouse alone, right stick still");
 }
