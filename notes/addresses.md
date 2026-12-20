@@ -573,3 +573,25 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   ```
   `0x007654D0` adds its argument to `[this+0x20]` and calls `0x00765440`: `7654d0: fld DWORD PTR [ecx+0x20]`, `7654d4: fadd DWORD PTR [esp+0x8]`, `7654e3: call 0x765440`. `0x00765400` gets a value from `this` vtable `+0x2BC`, adds its argument, and passes it to vtable `+0x2C4`
 - Open: whether `[this+0x20]` is pitch and vtable `+0x2BC`/`+0x2C4` get and set heading (they would be, if `this` is the player's `Actor`). Which camera state the second branch is (third person or VATS look?). Neither is checked at runtime
+
+### Look hook site
+
+- Kind: address
+- Value: `0x0077C276`, the first instruction all paths of the look switch share: `cmp BYTE PTR ds:0x107bcd0,0x0` (7 bytes `80 3D D0 BC 07 01 00`, the `bInvertYValues` value), followed by `je 0x77c285` at `0x0077C27D`. Here X is in both `edi` and `[esp+0x18]`, and Y is in both `esi` and `[esp+0x14]`, on every path. Later code uses both copies: the registers to decide whether to turn, and the stack slots for the amount, so a hook that changes X or Y must write both
+- Status: verified
+- Found: 2026-12-20, objdump (raw bytes with `--start-address=0x77c26e`; jump targets grepped across all of `.text`)
+- Evidence: the bytes:
+  ```
+  77c272:	8b 74 24 14          	mov    esi,DWORD PTR [esp+0x14]
+  77c276:	80 3d d0 bc 07 01 00 	cmp    BYTE PTR ds:0x107bcd0,0x0
+  77c27d:	74 06                	je     0x77c285
+  77c27f:	f7 de                	neg    esi
+  77c281:	89 74 24 14          	mov    DWORD PTR [esp+0x14],esi
+  ```
+  Jumps that reach it, from all of `.text` (`grep -E '(j[a-z]+|call) +0x77c27[6-9a-c]$'`): `77c0ea: je 0x77c276`, `77c241: je 0x77c276`, `77c249: jmp 0x77c276`, plus the fall-through from the mouse path at `0x0077C272` and `77c08d: jmp 0x77c272`. Nothing references `0x77c277`–`0x77c27c`, so overwriting the 7 bytes with a 5-byte `jmp` and 2 `nop`s breaks no jump.
+  X and Y in registers and stack agree on each path:
+  - stick, both axes: `77c09c`–`77c0ab` sets `edi` and `[esp+0x20]` after two pushes (= `[esp+0x18]`); `77c0c8 xor edi,edi` / `77c0ca mov [esp+0x18],edi`; `77c0e2 mov esi,[esp+0x14]` before `77c0ea`; `77c21b mov edi,eax` / `77c21d mov [esp+0x18],eax`; `77c231 mov esi,eax` / `77c233 mov [esp+0x14],esi`; the negations at `77c239`/`77c23b` and `77c243`/`77c245` write both
+  - stick, `0x0107BA67` set: `77c05f`–`77c066` sets `edi` and `[esp+0x18]`, or `77c087`/`77c089` zeroes both; `[esp+0x14]` is still 0 from `77bfe0`, and `77c272` loads it into `esi`
+  - mouse: `77c252 mov edi,eax` / `77c258 mov [esp+0x1c],edi` after one push (= `[esp+0x18]`); `77c272 mov esi,[esp+0x14]`
+  Uses after the site: `77c4bb: test edi,edi`, `77c4ce: fild [esp+0x18]`, `77c61c: test esi,esi`, `77c620: fild [esp+0x14]`, `77c64d: test edi,edi`, `77c651: test esi,esi`
+- Open: in the `0x0107BA67` branch the right stick's Y goes to `[esp+0x1c]` (`77c03d: mov [esp+0x24],eax` after two pushes), the slot the mouse path fills with the wheel, and `esi` stays 0, so a hook here adds mouse X and Y in that branch too. What `0x0107BA67` means (third person?) is still not checked. Whether the hook works at all needs a run in game
