@@ -108,7 +108,7 @@ be missed, but neither found any `mov` that reads these IAT slots.
   be9eda  call   0xc21cb0                   ; DirectInput8Create thunk
   ```
   Argument order follows the SDK declaration (`.toolchain/winsdk/sdk/include/um/dinput.h:2697`): `DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID riidltf, LPVOID *ppvOut, LPUNKNOWN punkOuter)`. The 16 bytes at `0x00EB9A44` are `308079bf3a48a24daa995d64ed369700`, which is `IID_IDirectInput8A` `{BF798030-483A-4DA2-AA99-5D64ED369700}` (`dinput.h:78`)
-- Open: the function at `0x00BE9E80` gets `this` in `ecx`, so it is likely a `__thiscall` init of the input-globals object, with `IDirectInput8A*` at `this+0x08`. That fits FOSE's `OSInputGlobals` (`vendor/fose/src/fose/fose/GameOSDepend.h:88`, `unk0008 // IDirectInput8* ?`) and FOSE's global pointer `0x011795C4` (`GameOSDepend.cpp:29`), but neither has been checked here. Its callers, its full signature, and the flag byte it tests next (`be9edf: cmp BYTE PTR ds:0x11795cc,0x1`) are also unchecked
+- Open: nothing. Answered in "Input globals object": `0x00BE9E80` is the `OSInputGlobals` constructor, `this+0x08` holds the `IDirectInput8A*`, and the byte `0x011795CC` is the value of the `bUse Joystick:Controls` setting
 
 ### XInput imports
 
