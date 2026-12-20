@@ -7,36 +7,38 @@ Last updated: 2026-12-20.
 
 ## In plain words
 
-The plugin now has its first real feature, and it works in the game (tested
-2026-12-20).
+The plugin adds mouse movement (gyro, trackpad) to the right stick's camera look
+in gamepad mode. It works in the game (tested 2026-12-20). Settings are in
+`fo3_mixed_input.ini`: `fMouseScaleX`/`fMouseScaleY` scale the mouse per axis.
 
-- In gamepad mode, the game turns the camera with the right stick and ignores the
-  mouse. The plugin now adds the mouse movement to the stick, so gyro or trackpad
-  from Steam Input turns the camera too. The stick keeps working, and the menus
-  are unchanged.
-- The game's own invert-Y and mouse sensitivity settings apply to the mouse as
-  well. On top of that, two settings in `fo3_mixed_input.ini` scale horizontal
-  and vertical mouse movement separately (both 1.0 at first).
-- Before patching, the plugin checks that the game's code is exactly what the
-  notes describe. If it isn't, it patches nothing and writes why to its log.
+New on the `tuning-log` branch, not yet tested in game: a tuning log for
+setting up Steam Input's gyro and flick stick. With `bTuningLog=1` under
+`[Debug]`, the log gives the dots per 360 (mouse counts for one full turn) in
+two ways:
 
-- Tested in game: mouse and stick together turn the camera in first person, the
-  menus work, and invert-Y flips both. The user chose to keep it that way: it
-  matches keyboard mode. A negative `fMouseScaleY` un-inverts only the mouse.
+- worked out from the game's mouse sensitivity and `fMouseScaleX`, assuming the
+  game turns in radians;
+- measured: each time the camera has turned a full circle from the mouse alone,
+  one line with the counts it took.
 
-**Next step:** merge the PR, then the tuning log below, in a new chat.
+If the two agree, the radians guess is confirmed, and the worked-out number can
+be trusted at any setting. The line also gives the zoom factor, so a turn while
+aiming or scoped shows what zoom does to the number.
+
+**Next step:** the user runs the test below and reports the tuning lines.
 
 ## Open pull requests
 
 Check them first with `gh pr list`. If one that the next branch depends on is
 still open, ask the user before branching.
 
-- `look-mouse-hook`: the look hook, the INI and the sample INI.
+- `tuning-log`: the tuning log.
 
 ## Test in game (repeat after changes to the hook)
 
 1. `scripts/build.sh`, then `scripts/deploy.sh --clear-log`. This also puts
-   `fo3_mixed_input.ini` in `Data/FOSE/Plugins` if it isn't there.
+   `fo3_mixed_input.ini` in `Data/FOSE/Plugins` if it isn't there. An INI that
+   is already there is kept, so add `[Debug]` / `bTuningLog=1` to it by hand.
 2. Start the game with a controller, and the "360 Controller" option on.
 3. In first person, move the mouse (or the gyro). The camera should turn. The
    right stick should still turn it, and both at once should add up.
@@ -46,26 +48,29 @@ still open, ask the user before branching.
    mouse movement in gamepad mode, one `look hook: first mouse add` line.
 6. Tune `fMouseScaleX`/`fMouseScaleY` in the INI (read at startup).
 
-## Next branch (proposal): tuning log for dots per 360
+### Tuning log test
 
-The user wants numbers for tuning Steam Input's gyro and flick stick, in
-particular dots per 360 (mouse counts for one full turn). Agreed on 2026-12-20
-to do this in a new chat. Branch from `main` once PR #8 (`look-mouse-hook`) is
-merged; if it is still open, ask the user.
+With `bTuningLog=1`, right stick untouched:
 
-What is known (`notes/addresses.md`, "Look turn scale"): a horizontal count
-turns the player by `fMouseScaleX` × `fMouseSensitivity` × f, where f is 1
-unless zoomed (guess). If the turn is in radians, dots per 360 =
-2π / (`fMouseScaleX` × `fMouseSensitivity`). Units and f are unverified.
+1. Unzoomed, turn a few full circles with the mouse, at different speeds. Each
+   full circle writes a `tuning: full turn` line. The measured number should
+   stay the same across speeds, and should match the computed one if the turn
+   is in radians.
+2. Aim down the sights, and with a scoped weapon, and turn a full circle each.
+   The zoom factor in those lines says whether zoom slows the turn.
+3. Note what is held at each line, and send the log.
 
-Proposed scope, to confirm with the user:
+What the lines settle: the units of the heading ("Look heading read" in
+`notes/addresses.md`) and what the zoom factor f is ("Look turn scale").
+Things that would make a measurement wrong: the stick moving (the plugin
+starts over), a pause over 250 ms (starts over), and states where the game
+does not turn the heading (vtable `+0x214` not 0, see "Look turn scale").
 
-1. An INI switch, off by default, for a tuning log that writes the live
-   `fMouseSensitivity` and the dots per 360 worked out from it, and a measured
-   dots per 360: counts added against the change in the player's heading read
-   from the game (vtable `+0x2BC` on the look handler's `this`; check first).
-2. The user turns a few times unzoomed, then aiming/scoped, and the log
-   settles the units and what zoom does.
+## Next branch (proposal)
+
+Depends on the tuning log result. If measured and computed agree, mark the
+units verified and close the open questions. Then, if wanted: Steam Input's
+gyro and flick stick settings for a chosen dots per 360, in a short how-to.
 
 Left alone on purpose: hold-to-orbit mode ("Hold-to-orbit look flags"), where
 the game drops vertical look in gamepad mode. It only matters while the view
