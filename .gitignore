@@ -1,0 +1,35 @@
+# Build output
+/build/
+*.dll
+*.exe
+*.pdb
+*.lib
+*.exp
+*.obj
+*.ilk
+
+# Logs
+*.log
+
+# Downloaded toolchain and reference sources
+/.toolchain/
+/vendor/
+
+# Game files and anything derived wholesale from them
+*.esm
+*.esp
+*.bsa
+*.ini.bak
+Fallout*.ini
+/game/
+*.i64
+*.idb
+*.gpr
+*.rep/
+*.rzdb
+
+# Local Claude Code settings
+/.claude/settings.local.json
+/.claude/worktrees/
+CLAUDE.local.md
+__pycache__/
