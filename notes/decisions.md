@@ -38,3 +38,15 @@ Proton prefix needs no redistributable.
 
 The workflow uses a Windows runner. It avoids downloading the SDK through xwin and
 catches code that clang-cl accepts and MSVC does not.
+
+## Add the mouse where the look paths meet (2026-12-20)
+
+The user chose to hook the point where the look code's stick and mouse paths
+meet, and to add the mouse there in gamepad mode. Making the look code think it
+is in keyboard mode would also stop the right stick from turning the camera.
+
+The mouse is scaled by two INI factors, one for X and one for Y (the user chose
+two over one, for gyro setups that feel uneven). The counts are raw: no frame
+time or look-speed scaling, which the stick path has and the mouse doesn't need.
+The second look branch that drops vertical look in gamepad mode is left for
+later.
