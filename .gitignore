@@ -1,35 +1,135 @@
-# Build output
-/build/
-*.dll
-*.exe
-*.pdb
-*.lib
-*.exp
-*.obj
-*.ilk
-
-# Logs
-*.log
+### Project ###
 
 # Downloaded toolchain and reference sources
 /.toolchain/
 /vendor/
 
 # Game files and anything derived wholesale from them
+/game/
 *.esm
 *.esp
 *.bsa
 *.ini.bak
 Fallout*.ini
-/game/
+
+# Reverse-engineering databases (IDA, Ghidra, Rizin)
 *.i64
 *.idb
 *.gpr
 *.rep/
 *.rzdb
 
+# Logs
+*.log
+
+# Python
+__pycache__/
+
 # Local Claude Code settings
 /.claude/settings.local.json
 /.claude/worktrees/
 CLAUDE.local.md
-__pycache__/
+
+### Build output ###
+
+/build/
+cmake-build-*/
+out/
+
+# CMake
+CMakeLists.txt.user
+CMakeCache.txt
+CMakeFiles
+CMakeScripts
+CMakeUserPresets.json
+CTestTestfile.cmake
+Testing
+Makefile
+_deps
+cmake_install.cmake
+compile_commands.json
+install_manifest.txt
+
+# Dependency files
+*.d
+
+# Object files
+*.o
+*.obj
+*.lo
+*.slo
+
+# Precompiled headers
+*.gch
+*.pch
+
+# Static and import libraries
+*.a
+*.la
+*.lai
+*.lib
+*.exp
+
+# Dynamic libraries
+*.dll
+*.dylib
+*.so
+
+# Executables
+*.app
+*.exe
+*.out
+
+# Debug info and incremental linking
+*.ilk
+*.pdb
+
+# Fortran module files
+*.mod
+*.smod
+
+### JetBrains IDEs ###
+
+.idea/
+.idea_modules/
+*.iws
+atlassian-ide-plugin.xml
+
+# Crashlytics plugin
+com_crashlytics_export_strings.xml
+crashlytics.properties
+crashlytics-build.properties
+fabric.properties
+
+### Linux ###
+
+*~
+.directory
+.fuse_hidden*
+.nfs*
+.Trash-*
+
+### Windows ###
+
+# Thumbnail caches
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+
+# Crash dumps
+*.stackdump
+
+# Folder config and recycle bin
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# Installers
+*.cab
+*.msi
+*.msix
+*.msm
+*.msp
+
+# Shortcuts
+*.lnk
