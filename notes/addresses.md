@@ -630,7 +630,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 
 - Kind: address
 - Value: the turn passed to `0x00765400` (heading) is X × `fMouseSensitivity` (`0x0107BCE0`) × f, and the one passed to `0x007654D0` (pitch) is Y × `fMouseSensitivity` × f. f is 1, unless the float at `0x0116DA00` is greater than the float at `[*0x0107A224 + 0xBC]`, in which case f is the second divided by the first. The heading turn is applied only when `ebp` vtable `+0x214` returns 0 (4 takes another path that writes `[ebp+0x640]`)
-- Status: verified (the arithmetic); unverified (the units of the turn, what the two floats behind f are; our guess is default and current field of view, so f would scale the turn when zoomed)
+- Status: verified (the arithmetic, and at runtime that the heading turn is in radians: a mouse count turns the heading by fMouseScaleX × fMouseSensitivity × f radians); unverified (what the two floats behind f are). The guess that f is 1 unless zoomed was wrong: unzoomed, f was 0.733333 in the 2026-12-20 test
 - Found: 2026-12-20, objdump
 - Evidence:
   ```
@@ -667,13 +667,21 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77c62d  fmul   DWORD PTR [esp+0x24]       ; * f (0x20 + the push at 77c624)
   77c642  call   0x7654d0
   ```
-- Open: whether the heading is in radians (then dots per 360 = 2π / (fMouseScaleX × fMouseSensitivity) unzoomed). Proposed check: read the heading through `ebp` vtable `+0x2BC` (called at `77c426` with one argument 0, result on the FPU stack) before and after a turn and compare with the counts added
+- Runtime check, 2026-12-20, with the tuning log (`bTuningLog=1`, `fMouseScaleX` 1, `fMouseSensitivity` 0.002). The user turned full circles with the right stick still: unzoomed, then scoped with the assault rifle, then with a scoped sniper rifle. "Computed" is 2π / (fMouseScaleX × fMouseSensitivity × f); "measured" is counts per 2π of change in the heading read through "Look heading read". Lines where f stayed the same during the turn:
+  ```
+  tuning: full turn: measured 4284.0 dots per 360 (4286 counts, 360.2 degrees); computed 4284.0 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.733333)
+  tuning: full turn: measured 4284.0 dots per 360 (4568 counts, 383.9 degrees); computed 4284.0 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.733333)
+  tuning: full turn: measured 9426.1 dots per 360 (9431 counts, 360.2 degrees); computed 9424.8 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.333333)
+  tuning: full turn: measured 9433.1 dots per 360 (9452 counts, 360.7 degrees); computed 9424.8 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.333333)
+  ```
+  Measured and computed agree within 0.1%, so the turn is in radians and the formula holds. f observed: 0.733333 unzoomed (all five unzoomed lines), 0.333333 with the sniper scope, about 0.508 at the end of one turn with the assault rifle scope (that turn's f changed during it, so its measured value is a mix). The last line of the run had f 1 at its end, while zooming in or out (not known which)
+- Open: what the floats behind f are, and so why f is 0.733333 unzoomed (0.733333 = 55/75 and 0.333333 = 25/75, which fits a fixed 75 divided by the current field of view, unchecked). Whether f depends on the user's field of view setting
 
 ### Look heading read
 
 - Kind: signature
 - Value: `float __thiscall GetHeading(this, int)`, at vtable `+0x2BC` of the look handler's `this`, which is in `ebp` at the look hook site (`0x0077C276`) and through all of case 0. The look code calls it with 0, the result comes back on the FPU stack, and the callee pops its one argument. `0x00765400` turns the heading by adding to that value and passing it to vtable `+0x2C4`, so a read at the next frame's hook gives the heading after this frame's turn. The look code also stores the read in `0x0107BA1C` (and pitch from `[this+0x20]`, via `0x00765430`, in `0x0107BA14`). The plugin does not use that copy: `0x007868C7` writes it again right after one caller's call to the look handler, so how old it is depends on the caller
-- Status: verified (the calling convention, `ebp` = `this`, and the stores); unverified (that the value is the heading in radians)
+- Status: verified (the calling convention, `ebp` = `this`, the stores, and at runtime that the value is the heading in radians: see the runtime check in "Look turn scale")
 - Found: 2026-12-20, objdump, `pefile` (constants)
 - Evidence:
   ```
@@ -712,4 +720,4 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   7868c7  fstp   DWORD PTR ds:0x107ba1c
   ```
   Radians, a lead: the pitch setter `0x00765440` clamps against `0xE17CA0`/`0xE17CA4` (`pefile`: -1.5533431 and 1.5533431, ±89° in radians) and, in some states, 40.0 (`0xF5EB78`) × 0.0174532924 (`0xDC2DF0`, π/180)
-- Open: the units of the heading, and whether it wraps at 2π. The tuning log (`bTuningLog`) measures them: its "measured" and "computed" dots per 360 agree only if the heading is in radians
+- Open: the range the heading wraps in. The first read of the 2026-12-20 test was `tuning: first frame: heading 3.14159`, which fits both [0, 2π) and (-π, π]. The tuning log does not depend on it, because it wraps each frame's change into (-π, π]
