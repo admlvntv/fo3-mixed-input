@@ -116,8 +116,17 @@ disassembly or runtime evidence for each.
 - [xNVSE](https://github.com/xNVSE/NVSE): its New Vegas sources were used as a
   reference while reverse engineering.
 
-The code was written with [Claude Code](https://claude.com/claude-code).
-`CLAUDE.md` and `.claude/` hold the project's instructions and tooling for it.
+## About this project
+
+I also made this project to learn the basics of agentic workflows and coding
+with LLMs. The code, the reverse engineering and the notes were written with
+[Claude Code](https://claude.com/claude-code). I set the rules, made the design
+decisions and tested in game, and every change reached `main` through a pull
+request I merged. `CLAUDE.md` and
+`.claude/` hold the instructions and tooling the agent worked with. They
+include the rule that every address must be backed by evidence in
+`notes/addresses.md`, and the one-branch-per-session, pull-request-only
+workflow.
 
 ## License
 
