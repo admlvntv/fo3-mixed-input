@@ -8,7 +8,8 @@ to https://www.nexusmods.com/fallout3/mods/24913.
 
 - SHA-256 of the installed 1.7.0.4 exe:
   `c3f97c2255fa041a851c17cf372d69aaadd8694e2dc4230ba556001bbfbd2f3e`
-- The user downgraded with the Fallout Anniversary Patcher. The exe it produced
+- The development copy was downgraded with the Fallout Anniversary Patcher. The
+  exe it produced
   is not byte-identical to stock 1.7.0.3 (it adds a FOSE loader stub); its hash
   is in `notes/addresses.md`.
 - A Steam update or file verification may restore 1.7.0.4.
@@ -41,19 +42,20 @@ catches code that clang-cl accepts and MSVC does not.
 
 ## Add the mouse where the look paths meet (2026-12-20)
 
-The user chose to hook the point where the look code's stick and mouse paths
-meet, and to add the mouse there in gamepad mode. Making the look code think it
+The plugin hooks the point where the look code's stick and mouse paths meet,
+and adds the mouse there in gamepad mode. Making the look code think it
 is in keyboard mode would also stop the right stick from turning the camera.
 
-The mouse is scaled by two INI factors, one for X and one for Y (the user chose
-two over one, for gyro setups that feel uneven). The counts are raw: no frame
+The mouse is scaled by two INI factors, one for X and one for Y (two rather
+than one, for gyro setups that feel uneven). The counts are raw: no frame
 time or look-speed scaling, which the stick path has and the mouse doesn't need.
-The second look branch that drops vertical look in gamepad mode is left for
-later.
+The second look branch, which drops vertical look in gamepad mode
+(hold-to-orbit), is left alone on purpose: it only matters while the view
+button is held.
 
 ## Invert-Y flips the mouse too (2026-12-20)
 
-After the first in-game test the user chose to keep the game's invert-Y applying
-to both the stick and the mouse, as it does to the mouse in keyboard mode. To
+After the first in-game test, the game's invert-Y was kept applying to both the
+stick and the mouse, as it does to the mouse in keyboard mode. To
 invert only one of them, set a negative `fMouseScaleY` (or invert the gyro in
 Steam Input).
