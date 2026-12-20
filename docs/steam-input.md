@@ -13,7 +13,8 @@ number and sets Steam up with it.
 ## 1. Before you start
 
 - The plugin is installed: `fo3_mixed_input.dll` and `fo3_mixed_input.ini` are
-  in `Data/FOSE/Plugins`. It needs FOSE and exe 1.7.0.3 (see `notes/decisions.md`).
+  in `Data/FOSE/Plugins`. It needs FOSE and exe 1.7.0.3 (see the
+  README).
 - In the game's settings, the **360 Controller** option is on.
 - Steam Input is on for Fallout 3 (the default for a Steam controller under
   Proton), so the game sees a controller.
@@ -22,12 +23,12 @@ number and sets Steam up with it.
 
 The desktop can accelerate the mouse movement Steam sends, before the game sees
 it. Then a fast flick or gyro sweep turns further than a slow one, and no single
-number is right. On KDE Plasma (tested on 2026-12-20):
+number is right. On KDE Plasma:
 
 1. Open System Settings, Mouse.
 2. In the device list, pick each device that belongs to Steam or the
-   controller. On the test machine they were "Valve Software Steam Controller
-   Puck" and "libvirtualhid Mouse"; the names depend on the controller.
+   controller, for example "Valve Software Steam Controller Puck" and
+   "libvirtualhid Mouse". The names depend on the controller.
 3. Set **Acceleration profile** to **Flat** for each.
 
 Your own mouse keeps whatever you set for it. Other desktops have the same
@@ -45,8 +46,8 @@ Pixels Per 360° = 6.2832 / (fMouseScaleX × fMouseSensitivity)
 6.2832 is a full circle in radians, the unit the game turns in.
 
 - `fMouseScaleX` is in `fo3_mixed_input.ini` (default 1.0).
-- `fMouseSensitivity` is the game's mouse sensitivity setting. With 0.002 (the
-  value on the test machine) and `fMouseScaleX=1.0`, the number is **3142**.
+- `fMouseSensitivity` is the game's mouse sensitivity setting. For example,
+  with 0.002 and `fMouseScaleX=1.0` the number is **3142**.
 
 To read your own value instead of working it out, use the tuning log:
 
