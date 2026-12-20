@@ -10,7 +10,7 @@ INI file.
 ## Target
 
 - 32-bit x86, MSVC ABI (`i686-pc-windows-msvc`), static CRT, built with
-  `clang-cl` and `lld-link` on CachyOS.
+  `clang-cl` and `lld-link` on Linux.
 - FOSE v1.3 beta 2, runtime `0x01070030`. Steam currently ships exe 1.7.0.4, a
   different build that FOSE does not support; see `notes/decisions.md`.
 - The game runs under Proton (Steam app 22370).
@@ -49,7 +49,7 @@ memory, so work can continue from any machine or session.
 - Make small commits, one logical change each.
 - Do each piece of work on its own branch made from an up-to-date `main`, never
   on `main` itself. It reaches `main` through a GitHub pull request, and CI runs
-  only there. The user merges; Claude never merges. Do not squash.
+  on pull requests and on `main`. The user merges; Claude never merges. Do not squash.
 - Start every PR description with "In plain words": what was found or changed,
   for a reader who doesn't read addresses, offsets or disassembly. Repeat it in
   the chat report at the end of the branch.
@@ -61,10 +61,13 @@ Values in `vendor/` are leads, not evidence. xNVSE describes a different game
 
 ## Layout
 
+- `README.md`: for players: install, settings, building. `LICENSE`: MIT.
 - `src/`: the plugin. `fose_api.h` is the ABI transcribed from FOSE's source.
 - `docs/steam-input.md`: the user guide for setting up Steam Input with the plugin.
-- `notes/`: `status.md` (where the work stands), `addresses.md` (findings),
+- `notes/`: `README.md` (index), `status.md` (where the work stands), `addresses.md` (findings),
   `architecture.md`, `decisions.md`, `xnvse-input-headers.md` (where to look in
   `vendor/`).
 - `vendor/`, `.toolchain/`, `build/`: gitignored, recreated by the scripts.
 - `.github/workflows/build.yml`: compiles with real MSVC.
+- `.github/workflows/release.yml`: on a `v*` tag, builds and publishes a release
+  zip (DLL and INI under `Data/FOSE/Plugins`).
