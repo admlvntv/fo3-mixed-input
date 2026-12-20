@@ -1,5 +1,6 @@
 #include "fose_api.h"
 #include "log.h"
+#include "look_hook.h"
 #include "settings.h"
 #include "version.h"
 
@@ -49,7 +50,10 @@ extern "C" bool __cdecl FOSEPlugin_Query(const FOSEInterface* fose, PluginInfo* 
 
 extern "C" bool __cdecl FOSEPlugin_Load(const FOSEInterface*)
 {
-    LoadSettings(g_module);
+    const Settings settings = LoadSettings(g_module);
+    // A failed hook leaves the game as it was; the plugin stays loaded so the
+    // log says why.
+    InstallLookHook(settings);
     log_file::Write("load: ok");
     return true;
 }
