@@ -10,7 +10,9 @@ here before adding the first entry:
   (15,038,976 bytes, PE TimeDateStamp `0x4A40F18B`). Recorded 2026-12-20 with
   `sha256sum` and `pefile`.
 - Image base: `0x00400000`. `DllCharacteristics` is `0x0`, so no ASLR: the
-  addresses below hold at runtime.
+  addresses below hold at runtime. Confirmed at runtime on 2026-12-20: `fose.log`
+  prints `imagebase = 00400000`, and the plugin log prints
+  `exe file version: 1.7.0.3` and `runtime version: 0x01070030`.
 
 This is not the stock exe. The downgrade left a loader stub in it: an extra
 section `.code q` at `0x0136B000` (0x1000 bytes, RX) is the entry point. It loads
