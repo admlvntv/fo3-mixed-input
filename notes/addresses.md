@@ -14,9 +14,12 @@ here before adding the first entry:
   prints `imagebase = 00400000`, and the plugin log prints
   `exe file version: 1.7.0.3` and `runtime version: 0x01070030`.
 
-This is not the stock exe. The downgrade left a loader stub in it: an extra
-section `.code q` at `0x0136B000` (0x1000 bytes, RX) is the entry point. It loads
-FOSE and then jumps to the original entry point at `0x00C05FCF`:
+This is not the stock exe. It is the exe as the Fallout Anniversary Patcher
+leaves it, which the user ran to downgrade from 1.7.0.4 (the user said so on
+2026-12-20). The patcher's `Patcher.exe` and `xdelta3.exe` are in the game
+folder. The result has a loader stub: an extra section `.code q` at `0x0136B000`
+(0x1000 bytes, RX) is the entry point. It loads FOSE and then jumps to the
+original entry point at `0x00C05FCF`:
 
 ```
 0136b000  pusha
