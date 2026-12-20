@@ -1,0 +1,37 @@
+# Decisions
+
+## Target exe 1.7.0.3, not the installed 1.7.0.4 (2026-12-20)
+
+The Steam copy reports file version 1.7.0.4. FOSE supports releases up to 1.7.0.3,
+and https://fose.silverlock.org recommends a downgrader for 1.7.0.4. Its link goes
+to https://www.nexusmods.com/fallout3/mods/24913.
+
+- SHA-256 of the installed 1.7.0.4 exe:
+  `c3f97c2255fa041a851c17cf372d69aaadd8694e2dc4230ba556001bbfbd2f3e`
+- A Steam update or file verification may restore 1.7.0.4.
+- The German no-gore build of 1.7.0.3 (`0x01070031`) has different addresses in
+  FOSE's source, so the plugin rejects it.
+
+## clang-cl with xwin (2026-12-20)
+
+Builds on Linux to the MSVC ABI without a Windows VM. xwin downloads Microsoft's
+headers and libraries, which have their own license, so they stay out of git. xwin
+omits the debug CRT, so local builds are RelWithDebInfo. The CRT is static so the
+Proton prefix needs no redistributable.
+
+## Reference sources (2026-12-20)
+
+- FOSE: v1.3 beta 2 archive linked from https://fose.silverlock.org, which includes
+  source. No official FOSE Git repository was found. SHA-256 is pinned in
+  `scripts/fetch-vendor.sh`.
+- xNVSE: https://github.com/xNVSE/NVSE, pinned to a commit in the same script. GitHub
+  shows it as a non-fork owned by the xNVSE organization, with current releases. Its
+  readme links to the Nexus page (newvegas/mods/67883), which credits the xNVSE team.
+- FOSE's readme asks people to contact the authors before releasing a modified FOSE
+  and suggests writing a plugin instead. Neither source is copied into this repo,
+  apart from the plugin ABI declarations in `src/fose_api.h`.
+
+## CI on real MSVC (2026-12-20)
+
+The workflow uses a Windows runner. It avoids downloading the SDK through xwin and
+catches code that clang-cl accepts and MSVC does not.
