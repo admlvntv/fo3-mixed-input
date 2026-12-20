@@ -62,6 +62,7 @@ Values in `vendor/` are leads, not evidence. xNVSE describes a different game
 ## Layout
 
 - `src/`: the plugin. `fose_api.h` is the ABI transcribed from FOSE's source.
+- `docs/steam-input.md`: the user guide for setting up Steam Input with the plugin.
 - `notes/`: `status.md` (where the work stands), `addresses.md` (findings),
   `architecture.md`, `decisions.md`, `xnvse-input-headers.md` (where to look in
   `vendor/`).
