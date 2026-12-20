@@ -122,11 +122,10 @@ I also made this project to learn the basics of agentic workflows and coding
 with LLMs. The code, the reverse engineering and the notes were written with
 [Claude Code](https://claude.com/claude-code). I set the rules, made the design
 decisions and tested in game, and every change reached `main` through a pull
-request I merged. `CLAUDE.md` and
-`.claude/` hold the instructions and tooling the agent worked with. They
-include the rule that every address must be backed by evidence in
-`notes/addresses.md`, and the one-branch-per-session, pull-request-only
-workflow.
+request I merged. `CLAUDE.md` and `.claude/` hold the instructions and tooling
+the agent worked with. They include the rule that every address must be backed
+by evidence in `notes/addresses.md`, and the one-branch-per-session,
+pull-request-only workflow.
 
 ## License
 
