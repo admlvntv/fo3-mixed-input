@@ -26,5 +26,6 @@ are relative to `vendor/xnvse/nvse/nvse/` or `vendor/fose/src/fose/fose/`.
 | `GameInterface.h` | `InterfaceManager` for Fallout 3 |
 | `GameRTTI_1_7_3.inl` | RTTI addresses for 1.7.0.3 |
 
-The installed 1.7.0.4 exe imports both `DINPUT8.dll` and `XINPUT1_3.dll`. The same
-check on the 1.7.0.3 exe is still to do.
+Both the 1.7.0.4 and the 1.7.0.3 exe import `DINPUT8.dll` and `XINPUT1_3.dll`. For
+1.7.0.3, the import slots, thunks and call sites are in `notes/addresses.md`, under
+"Input imports and their callers".

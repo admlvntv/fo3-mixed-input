@@ -8,6 +8,9 @@ to https://www.nexusmods.com/fallout3/mods/24913.
 
 - SHA-256 of the installed 1.7.0.4 exe:
   `c3f97c2255fa041a851c17cf372d69aaadd8694e2dc4230ba556001bbfbd2f3e`
+- The user downgraded with the Fallout Anniversary Patcher. The exe it produced
+  is not byte-identical to stock 1.7.0.3 (it adds a FOSE loader stub); its hash
+  is in `notes/addresses.md`.
 - A Steam update or file verification may restore 1.7.0.4.
 - The German no-gore build of 1.7.0.3 (`0x01070031`) has different addresses in
   FOSE's source, so the plugin rejects it.
