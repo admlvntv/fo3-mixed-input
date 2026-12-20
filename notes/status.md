@@ -7,7 +7,8 @@ Last updated: 2026-12-20.
 
 ## In plain words
 
-The plugin now has its first real feature, but it has not been tried in the game.
+The plugin now has its first real feature, and it works in the game (tested
+2026-12-20).
 
 - In gamepad mode, the game turns the camera with the right stick and ignores the
   mouse. The plugin now adds the mouse movement to the stick, so gyro or trackpad
@@ -19,7 +20,11 @@ The plugin now has its first real feature, but it has not been tried in the game
 - Before patching, the plugin checks that the game's code is exactly what the
   notes describe. If it isn't, it patches nothing and writes why to its log.
 
-**Next step:** the user tests it in game (see below).
+- Tested in game: mouse and stick together turn the camera in first person, the
+  menus work, and invert-Y flips both. The user chose to keep it that way: it
+  matches keyboard mode. A negative `fMouseScaleY` un-inverts only the mouse.
+
+**Next step:** merge the PR, then pick from the proposals below.
 
 ## Open pull requests
 
@@ -28,7 +33,7 @@ still open, ask the user before branching.
 
 - `look-mouse-hook`: the look hook, the INI and the sample INI.
 
-## Test in game (needs the user)
+## Test in game (repeat after changes to the hook)
 
 1. `scripts/build.sh`, then `scripts/deploy.sh --clear-log`. This also puts
    `fo3_mixed_input.ini` in `Data/FOSE/Plugins` if it isn't there.
@@ -43,9 +48,6 @@ still open, ask the user before branching.
 
 ## Next branch (proposal)
 
-After the test, depending on what it shows:
-
-- Fix what the test finds.
 - The second look branch (`0x0107BA67`, possibly third person), where the game
   drops vertical look in gamepad mode. The hook already adds the mouse there,
   but the game throws away its Y.

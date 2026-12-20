@@ -50,3 +50,10 @@ two over one, for gyro setups that feel uneven). The counts are raw: no frame
 time or look-speed scaling, which the stick path has and the mouse doesn't need.
 The second look branch that drops vertical look in gamepad mode is left for
 later.
+
+## Invert-Y flips the mouse too (2026-12-20)
+
+After the first in-game test the user chose to keep the game's invert-Y applying
+to both the stick and the mouse, as it does to the mouse in keyboard mode. To
+invert only one of them, set a negative `fMouseScaleY` (or invert the gyro in
+Steam Input).
