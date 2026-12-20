@@ -9,6 +9,10 @@ struct Settings
     float mouseScaleX = 1.0f;
     float mouseScaleY = 1.0f;
 
+    // Undoes the game's zoom slowdown for mouse counts, so one mouse count turns
+    // the camera the same amount whether aiming down the sights or not.
+    bool mouseIgnoreZoom = true;
+
     // Writes the dots per 360 the camera turns at, worked out and measured, to
     // the log. For tuning Steam Input.
     bool tuningLog = false;
