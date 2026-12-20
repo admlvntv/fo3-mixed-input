@@ -32,6 +32,13 @@ file, delete `build/` so CMake configures again.
 A hook builds after every Edit or Write under `src/`. Edits made through Bash do
 not trigger it, so run `scripts/build.sh` yourself after those.
 
+## Picking up work
+
+Read `notes/status.md` first: it says where the work stands, which PRs are
+open, and the proposed next branch. Update it at the end of every branch, in
+that branch's PR. Keep project state in the repo, not in Claude's private
+memory, so work can continue from any machine or session.
+
 ## Rules
 
 - Never state a memory address, struct offset, or function signature from memory.
@@ -55,7 +62,8 @@ Values in `vendor/` are leads, not evidence. xNVSE describes a different game
 ## Layout
 
 - `src/`: the plugin. `fose_api.h` is the ABI transcribed from FOSE's source.
-- `notes/`: `addresses.md` (findings), `architecture.md`, `decisions.md`,
-  `xnvse-input-headers.md` (where to look in `vendor/`).
+- `notes/`: `status.md` (where the work stands), `addresses.md` (findings),
+  `architecture.md`, `decisions.md`, `xnvse-input-headers.md` (where to look in
+  `vendor/`).
 - `vendor/`, `.toolchain/`, `build/`: gitignored, recreated by the scripts.
 - `.github/workflows/build.yml`: compiles with real MSVC.
