@@ -452,7 +452,7 @@ g_OSInputGlobals").
   621886  push   eax
   621887  call   0x621760                   ; notify menus
   62188c  mov    ecx,DWORD PTR ds:0x107a0d4
-  621892  call   0x6e4eb0                   ; returns g_OSInputGlobals, see below
+  621892  call   0x6e4eb0                   ; returns g_OSInputGlobals
   621897  mov    BYTE PTR [eax],bl          ; OSInputGlobals+0x00 = off
   62189a  ret    0x4
   ```
@@ -474,4 +474,102 @@ g_OSInputGlobals").
   682f1d  push   0x67a4c0                   ; callback
   682f24  call   0x67a6c0                   ; add option
   ```
-- Open: that option value 1 means "on" is read from the code, not seen in the menu. `0x006E4EB0` is assumed to return `g_OSInputGlobals` because the same pattern (`mov ecx,[0x107a0d4]; call 0x6e4eb0`) precedes `GetMouseAxis` calls; its body was not read. Whether the option is saved to the INI and under what name is unknown
+  `0x006E4EB0` is a getter: `6e4eb0: mov eax,ds:0x11795c4`, `6e4eb5: ret`
+- Open: that option value 1 means "on" is read from the code, not seen in the menu. Whether the option is saved to the INI and under what name is unknown
+
+## Camera look
+
+Method for this section: the linear `objdump` of `.text`. Setting names from the
+static initialisers that construct each `Setting` (`push <name>; mov ecx,<setting>; call <ctor>`), strings read with `pefile`.
+
+### Look input source switch
+
+- Kind: address
+- Value: `0x0077BFE8`, in the function at `0x0077B3A0` (name ours: the player look handler; `__thiscall`, `ret 0x10`, `this` kept in `ebp`; callers `0x00695B88`, `0x007868B3`, `0x007889D3`). The function switches on the dword `0x0108D0A0`; case 0 (`0x0077BFB8`) is the look code. There it calls `IsGamepadMode` and takes either the right stick or the mouse, never both:
+  - gamepad mode: right stick via `0x00BE7EE0` (axis 9 `sThumbRX`, axis 10 `sThumbRY`), scaled by `iXenonHorizLookAccel`, `iXenonVertLookAccel`, `fXenonHorizLookSpeed`, `fXenonVertLookSpeed`, `fXenonMinLookSpeed`
+  - otherwise: `GetMouseAxis` 1, 2, 3 at `0x0077C24D`, `0x0077C25C`, `0x0077C269`, raw counts
+- Status: verified
+- Found: 2026-12-20, objdump, `pefile`
+- Evidence:
+  ```
+  77bfc5  mov    ecx,DWORD PTR ds:0x107a0d4
+  77bfcb  call   0x6e4eb0                   ; g_OSInputGlobals
+  77bfd8  mov    esi,eax
+  77bfe0  mov    DWORD PTR [esp+0x14],ebx   ; Y = 0
+  77bfe4  mov    DWORD PTR [esp+0x1c],ebx   ; wheel = 0
+  77bfe8  call   0x477b00                   ; IsGamepadMode
+  77bfed  test   al,al
+  77bfef  mov    ecx,esi
+  77bff1  je     0x77c24b                   ; not gamepad: mouse
+  77bff7  cmp    BYTE PTR ds:0x107ba67,bl
+  77bffd  je     0x77c09c
+  ...
+  77c09c  push   0x9
+  77c09e  push   ebx                        ; pad 0
+  77c09f  call   0xbe7ee0                   ; right stick X
+  77c0a4  push   0xa
+  77c0a6  push   ebx
+  77c0af  call   0xbe7ee0                   ; right stick Y
+  77c0bd  cmp    eax,0x21f1                 ; dead zone 8689
+  ...                                       ; float scaling, ftol at 0xc00690
+  77c233  mov    DWORD PTR [esp+0x14],esi   ; Y
+  77c21d  mov    DWORD PTR [esp+0x18],eax   ; X
+  77c249  jmp    0x77c276
+  77c24b  push   0x1
+  77c24d  call   0xbe8170                   ; GetMouseAxis(1)
+  77c252  mov    edi,eax
+  77c254  push   0x2
+  77c256  mov    ecx,esi
+  77c258  mov    DWORD PTR [esp+0x1c],edi   ; X
+  77c25c  call   0xbe8170                   ; GetMouseAxis(2)
+  77c261  push   0x3
+  77c263  mov    ecx,esi
+  77c265  mov    DWORD PTR [esp+0x18],eax   ; Y
+  77c269  call   0xbe8170                   ; GetMouseAxis(3)
+  77c26e  mov    DWORD PTR [esp+0x1c],eax   ; wheel
+  77c272  mov    esi,DWORD PTR [esp+0x14]
+  77c276  cmp    BYTE PTR ds:0x107bcd0,0x0  ; both paths meet: bInvertYValues
+  77c27d  je     0x77c285
+  77c27f  neg    esi
+  77c285  test   BYTE PTR [ebp+0x5dc],0x2
+  77c28c  je     0x77c29e
+  77c28e  xor    esi,esi                    ; look disabled: zero all
+  ```
+  Stick getter jump table at `0x00BE7F78` (read with `pefile`): `be7f01 be7f06 be7f0c be7f12 be7f18 be7f1e be7f24 be7f37 be7f4a be7f5d` for axes 1–10. Axis 9 → `be7f53: movsx eax,WORD PTR ds:0x11795ac`, axis 10 → `be7f66: movsx eax,WORD PTR ds:0x11795ae`; `0x011795A0` is the `XINPUT_STATE`, so `+0xC` and `+0xE` are `Gamepad.sThumbRX`/`sThumbRY` (`Xinput.h:194-209`). Both return 0 unless `0x011795C0` is set.
+  Look-switch table at `0x0077C670`: `['0x77bfb8', '0x77b55e', '0x77b55e', '0x77b55e', '0x77b3c8']`.
+  Settings (initialiser: name string, `Setting` object): `cf8fa2 push 0xe18d00 "bInvertYValues:Controls"`, `mov ecx,0x107bccc`; `cf8e5a push 0xe18c20 "fMouseSensitivity:Controls"`, `mov ecx,0x107bcdc`; `cf92d2 push 0xe18f24 "iXenonHorizLookAccel:Controls"`, `mov ecx,0x107bd00`; `cf92f2 push 0xe18f44 "iXenonVertLookAccel:Controls"`, `mov ecx,0x107bb24`; `cf924a push 0xe18ec8 "fXenonMinLookSpeed:Controls"`, `mov ecx,0x107bab8`; `cf927a push 0xe18ee4 "fXenonHorizLookSpeed:Controls"`, `mov ecx,0x107bbac`; `cf92aa push 0xe18f04 "fXenonVertLookSpeed:Controls"`, `mov ecx,0x107bb3c`. The look code reads each value at object `+0x4`
+- Open: what case 0 of `0x0108D0A0` and the other cases mean (first person, third person, other camera states) is not checked. The `0x0107BA67` branch at `0x0077BFF7` reads one stick axis at a time and is not followed. The exact stick scaling (frame time is `[esp+0x7c]`, a stack argument) is not worked out
+
+### Look rotation apply
+
+- Kind: address
+- Value: after the switch, X (`[esp+0x18]`) and Y (`[esp+0x14]`) are multiplied by `fMouseSensitivity` (`0x0107BCE0`) and passed to `0x00765400` (X) and `0x007654D0` (Y) on `this`. In a second branch (`0x0107BA5B` or `0x0107BA67` set, and `[ebp+0x60]` vtable `+0x608` returns 0) they go to `0x0107BDC0`/`0x0107BDB8` instead, and there the gamepad check is repeated: in gamepad mode Y is dropped
+- Status: verified (the data flow); unverified (what `0x00765400` and `0x007654D0` turn)
+- Found: 2026-12-20, objdump
+- Evidence:
+  ```
+  77c43b  cmp    BYTE PTR ds:0x107ba5b,0x0
+  77c442  jne    0x77c44d
+  77c444  cmp    BYTE PTR ds:0x107ba67,0x0
+  77c44b  je     0x77c4bb
+  77c458  call   eax                        ; [ebp+0x60] vtable +0x608
+  77c45a  test   eax,eax
+  77c45c  jne    0x77c4bb
+  77c45e  cmp    BYTE PTR ds:0x1075b28,al   ; pad connected
+  77c464  fild   DWORD PTR [esp+0x18]       ; X
+  77c48a  fstp   DWORD PTR ds:0x107bdc0
+  77c490  je     0x77c49e
+  77c492  cmp    BYTE PTR ds:0x1075cac,al   ; 360 Controller off
+  77c498  je     0x77c649                   ; gamepad mode: skip Y
+  77c49e  fimul  DWORD PTR [esp+0x14]       ; Y
+  77c4b0  fstp   DWORD PTR ds:0x107bdb8
+  ...
+  77c4ce  fild   DWORD PTR [esp+0x18]       ; X
+  77c4db  fmul   DWORD PTR ds:0x107bce0     ; fMouseSensitivity
+  77c617  call   0x765400
+  77c620  fild   DWORD PTR [esp+0x14]       ; Y
+  77c627  fmul   DWORD PTR ds:0x107bce0     ; fMouseSensitivity
+  77c642  call   0x7654d0
+  ```
+  `0x007654D0` adds its argument to `[this+0x20]` and calls `0x00765440`: `7654d0: fld DWORD PTR [ecx+0x20]`, `7654d4: fadd DWORD PTR [esp+0x8]`, `7654e3: call 0x765440`. `0x00765400` gets a value from `this` vtable `+0x2BC`, adds its argument, and passes it to vtable `+0x2C4`
+- Open: whether `[this+0x20]` is pitch and vtable `+0x2BC`/`+0x2C4` get and set heading (they would be, if `this` is the player's `Actor`). Which camera state the second branch is (third person or VATS look?). Neither is checked at runtime
