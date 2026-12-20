@@ -1,0 +1,4 @@
+LIBRARY "fo3_mixed_input"
+EXPORTS
+FOSEPlugin_Query
+FOSEPlugin_Load
