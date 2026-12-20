@@ -1,3 +1,9 @@
+## In plain words
+
+<!-- For a reader who doesn't read addresses or disassembly: what was found or
+     changed, what the game does, and what it means for the plugin. Name things
+     by what they do, not where they are. No addresses or offsets here. -->
+
 ## What
 
 <!-- The change in a few lines. One logical change per PR. -->
