@@ -268,3 +268,107 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   ```
   and in `0x0043B8A0`: `43b8d1: mov [esi+0x8],eax` (name), `43b8d4: mov [esi+0x4],cl` (value), `43b8d9: mov DWORD PTR [esi],0xdb8684` (vtable)
 - Open: `bUse Joystick` gates DirectInput joystick enumeration only. Whether it also affects XInput is unchecked: the XInput poll below does not read it. The INI loader that overwrites the defaults is not traced, and where `fForegroundMouseMult` is used is unknown
+
+## Per-frame input poll
+
+### OSInputGlobals poll
+
+- Kind: signature
+- Value: `0x00BE8FD0`, `void __thiscall OSInputGlobals::Poll()` (name ours). Reads, in order: XInput pad 0, each DirectInput joystick, the keyboard, the mouse. No stack arguments
+- Status: verified
+- Found: 2026-12-20, objdump, `dinput.h`, `Xinput.h`
+- Evidence: device vtable `+0x1C` `Acquire`, `+0x64` `Poll`, `+0x24` `GetDeviceState` (`dinput.h`, `IDirectInputDevice8A` method order).
+  ```
+  be8fd0  mov    eax,ds:0x11795a0           ; copy the last XINPUT_STATE to 0x11795B0
+  ...
+  be8fef  push   0x11795a0                  ; pState
+  be8ff4  push   0x0                        ; dwUserIndex = 0
+  be9007  call   0x7f3746                   ; XInputGetState
+  be900c  test   eax,eax
+  be900e  jne    0xbe901b
+  be9010  cmp    BYTE PTR [esi],al          ; this+0x00 == 0 ?
+  be9012  mov    BYTE PTR ds:0x11795c0,0x1
+  be9019  je     0xbe9022
+  be901b  mov    BYTE PTR ds:0x11795c0,0x0
+  ...                                       ; joysticks: GetDeviceState(0x50) for each of [esi+0x18f4]
+  be9091  cmp    DWORD PTR [esi+0x2c],0x0   ; keyboard
+  ...
+  be90ed  push   0x100
+  be90f3  call   edx                        ; GetDeviceState(256, this+0x18F8)
+  be90f5  cmp    DWORD PTR [esi+0x30],0x0   ; mouse
+  be90f9  je     0xbe9186
+  be90ff  mov    eax,DWORD PTR [esi+0x1b24] ; copy last mouse state to +0x1B38
+  ...
+  be913a  mov    DWORD PTR [esi+0x1b58],eax ; = 0
+  be9140  mov    DWORD PTR [esi+0x1b5c],eax ; = 0
+  be9146  mov    eax,DWORD PTR [esi+0x30]
+  be914f  call   eax                        ; Acquire
+  be9151  test   eax,eax
+  be9153  je     0xbe916d
+  be9155  cmp    eax,0x1                    ; S_FALSE
+  be9158  je     0xbe916d
+  be915a  xor    eax,eax                    ; failed: zero the 0x14-byte state
+  ...
+  be916d  ...    call   edx                 ; Poll
+  be9178  mov    esi,DWORD PTR [esi+0x30]
+  be9180  push   edi                        ; this+0x1B24
+  be9181  push   0x14                       ; sizeof(DIMOUSESTATE2)
+  be9184  call   ecx                        ; GetDeviceState
+  ```
+  The mouse branch tests only that the device exists. It reads the mouse every frame whatever the control mode, so the game must drop the mouse later, where the state is used. Callers: `0x006198AE`, `0x006E2519`, `0x006E2558`, `0x006E444D`, `0x006E49F8` (all `call 0xbe8fd0`)
+- Open: which caller is the main per-frame one. What sets `this+0x00`, which forces the pad flag off when non-zero
+
+### OSInputGlobals mouse state
+
+- Kind: offset
+- Value: in `OSInputGlobals`: `+0x1B24` current `DIMOUSESTATE2` (`lX` `+0x1B24`, `lY` `+0x1B28`, `lZ` `+0x1B2C`, `rgbButtons[8]` `+0x1B30`), `+0x1B38` last frame's copy. Keyboard: `+0x18F8` current 256-byte state, `+0x19F8` last
+- Status: verified
+- Found: 2026-12-20, objdump, `dinput.h:2004` (`DIMOUSESTATE2` = `lX`, `lY`, `lZ`, `rgbButtons[8]`, 0x14 bytes)
+- Evidence: the `GetDeviceState(0x14, this+0x1B24)` call above, and the 5-dword copy from `+0x1B24` to `+0x1B38` at `be90ff`–`be9134`. Keyboard: `be909d: lea edi,[esi+0x18f8]`, `be90a3: lea eax,[esi+0x19f8]`, `be90ab: call 0xbffa60` (copy 0x100), then `GetDeviceState(0x100, edi)`
+- Open: these are relative deltas only if the device is in relative axis mode. The data format at `0x00EB960C` has `dwFlags` 2 (`DIDF_RELAXIS`, `dinput.h:626`), so they should be, but nothing has been checked at runtime
+
+### Mouse axis getter
+
+- Kind: signature
+- Value: `0x00BE8170`, `LONG __thiscall OSInputGlobals::GetMouseAxis(UInt32 axis)` (name ours). `axis` 1 → `lX`, 2 → `lY`, 3 → `lZ` (wheel), otherwise 0
+- Status: verified
+- Found: 2026-12-20, objdump
+- Evidence:
+  ```
+  be8170  mov    eax,DWORD PTR [esp+0x4]
+  be8174  sub    eax,0x1
+  be8177  je     0xbe819a
+  be8179  sub    eax,0x1
+  be817c  je     0xbe8191
+  be817e  sub    eax,0x1
+  be8181  je     0xbe8188
+  be8183  xor    eax,eax
+  be8185  ret    0x4
+  be8188  mov    eax,DWORD PTR [ecx+0x1b2c]
+  be818e  ret    0x4
+  be8191  mov    eax,DWORD PTR [ecx+0x1b28]
+  be8197  ret    0x4
+  be819a  mov    eax,DWORD PTR [ecx+0x1b24]
+  be81a0  ret    0x4
+  ```
+  13 callers (`call 0xbe8170`): `0x0061F9F2`, `0x0061FA01`, `0x0062773D`, `0x00627746`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E`, `0x0076EF4C`, `0x0076EF59`, `0x0077C24D`, `0x0077C25C`, `0x0077C269`. Outside the poll and the constructor, no other code reads `+0x1B24` or `+0x1B28` directly
+- Open: which caller feeds the camera look, and what gamepad check sits there. The pairs (X then Y) are the likely look code. `0x0062773D` is near the XInputGetState call at `0x00627691`
+
+### XInput pad state
+
+- Kind: address
+- Value: `0x011795A0` the current `XINPUT_STATE` of pad 0, `0x011795B0` last frame's copy, `0x011795C0` a byte set to 1 when `XInputGetState` succeeds and `OSInputGlobals+0x00` is 0
+- Status: verified
+- Found: 2026-12-20, objdump, `Xinput.h:194` (`XINPUT_GAMEPAD`: `wButtons`, `bLeftTrigger`, `bRightTrigger`, `sThumbLX`, ...)
+- Evidence: the poll above. A reader of the byte:
+  ```
+  be7f24  cmp    BYTE PTR ds:0x11795c0,0x0
+  be7f2b  je     0xbe7f70
+  be7f2d  movsx  eax,WORD PTR ds:0x11795a8  ; XINPUT_STATE+8 = sThumbLX
+  be7f34  ret    0x8
+  be7f37  cmp    BYTE PTR ds:0x11795c0,0x0
+  be7f3e  je     0xbe7f70
+  be7f40  movsx  eax,WORD PTR ds:0x11795aa  ; sThumbLY
+  ```
+  Other readers of `0x011795C0`: `0x00BE7F4A`, `0x00BE7F5D`, `0x00BE8C30`, `0x00BE92F0`, `0x00BE9392`, `0x00BE95E9`, `0x00BE97BA`, `0x00BE9851`
+- Open: whether this byte is what the game means by gamepad mode, or whether that lives elsewhere (a menu setting, or a check in the look code). The readers above are the place to start
