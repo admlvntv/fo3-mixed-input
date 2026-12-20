@@ -8,6 +8,14 @@ struct Settings
     // stick's look value. The game's fMouseSensitivity applies after that.
     float mouseScaleX = 1.0f;
     float mouseScaleY = 1.0f;
+
+    // Undoes the game's zoom slowdown for mouse counts, so one mouse count turns
+    // the camera the same amount whether aiming down the sights or not.
+    bool mouseIgnoreZoom = true;
+
+    // Writes the dots per 360 the camera turns at, worked out and measured, to
+    // the log. For tuning Steam Input.
+    bool tuningLog = false;
 };
 
 // Reads <plugin name>.ini next to the plugin DLL. Missing keys keep their

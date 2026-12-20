@@ -45,7 +45,12 @@ Settings LoadSettings(HMODULE plugin)
 
     settings.mouseScaleX = ReadFloat(iniPath, L"Look", L"fMouseScaleX", settings.mouseScaleX);
     settings.mouseScaleY = ReadFloat(iniPath, L"Look", L"fMouseScaleY", settings.mouseScaleY);
-    log_file::Write("settings: fMouseScaleX=%g fMouseScaleY=%g", settings.mouseScaleX,
-                    settings.mouseScaleY);
+    settings.mouseIgnoreZoom = GetPrivateProfileIntW(L"Look", L"bMouseIgnoreZoom",
+                                                     settings.mouseIgnoreZoom, iniPath.c_str()) != 0;
+    settings.tuningLog =
+        GetPrivateProfileIntW(L"Debug", L"bTuningLog", settings.tuningLog, iniPath.c_str()) != 0;
+    log_file::Write("settings: fMouseScaleX=%g fMouseScaleY=%g bMouseIgnoreZoom=%d bTuningLog=%d",
+                    settings.mouseScaleX, settings.mouseScaleY, settings.mouseIgnoreZoom,
+                    settings.tuningLog);
     return settings;
 }

@@ -2,6 +2,7 @@
 #include "log.h"
 #include "look_hook.h"
 #include "settings.h"
+#include "tuning_log.h"
 #include "version.h"
 
 #include <windows.h>
@@ -51,6 +52,7 @@ extern "C" bool __cdecl FOSEPlugin_Query(const FOSEInterface* fose, PluginInfo* 
 extern "C" bool __cdecl FOSEPlugin_Load(const FOSEInterface*)
 {
     const Settings settings = LoadSettings(g_module);
+    InitTuningLog(settings);
     // A failed hook leaves the game as it was; the plugin stays loaded so the
     // log says why.
     InstallLookHook(settings);
