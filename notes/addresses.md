@@ -108,7 +108,7 @@ be missed, but neither found any `mov` that reads these IAT slots.
   be9eda  call   0xc21cb0                   ; DirectInput8Create thunk
   ```
   Argument order follows the SDK declaration (`.toolchain/winsdk/sdk/include/um/dinput.h:2697`): `DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID riidltf, LPVOID *ppvOut, LPUNKNOWN punkOuter)`. The 16 bytes at `0x00EB9A44` are `308079bf3a48a24daa995d64ed369700`, which is `IID_IDirectInput8A` `{BF798030-483A-4DA2-AA99-5D64ED369700}` (`dinput.h:78`)
-- Open: the function at `0x00BE9E80` gets `this` in `ecx`, so it is likely a `__thiscall` init of the input-globals object, with `IDirectInput8A*` at `this+0x08`. That fits FOSE's `OSInputGlobals` (`vendor/fose/src/fose/fose/GameOSDepend.h:88`, `unk0008 // IDirectInput8* ?`) and FOSE's global pointer `0x011795C4` (`GameOSDepend.cpp:29`), but neither has been checked here. Its callers, its full signature, and the flag byte it tests next (`be9edf: cmp BYTE PTR ds:0x11795cc,0x1`) are also unchecked
+- Open: nothing. Answered in "Input globals object": `0x00BE9E80` is the `OSInputGlobals` constructor, `this+0x08` holds the `IDirectInput8A*`, and the byte `0x011795CC` is the value of the `bUse Joystick:Controls` setting
 
 ### XInput imports
 
@@ -136,3 +136,239 @@ be missed, but neither found any `mov` that reads these IAT slots.
 - Found: 2026-12-20, objdump, REA `xrefs`
 - Evidence: REA `xrefs 0xc21ce0` → `["0xbe9df8","0xbe9e37","0xbe9e75","0xbea5ee"]`. objdump: `be9df8: call 0xc21ce0`, `be9e37: call 0xc21ce0`, `be9e75: call 0xc21ce0`, `bea5ee: call 0xc21ce0`
 - Open: these set rumble, so they matter less to this plugin. Recorded only to map the input code around `0x00BE9xxx`
+
+## Input globals object
+
+Method for this section: a linear `objdump -d -M intel` of `.text`, grepped for
+the addresses. Vtable slots and struct layouts are checked against the Windows
+SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
+
+### g_OSInputGlobals
+
+- Kind: address
+- Value: `0x011795C4`, a global `OSInputGlobals*` (in `.data` past the raw data, so zero at load). The object is 0x1C04 bytes
+- Status: verified
+- Found: 2026-12-20, objdump
+- Evidence: the only writes are in `0x006E4F40` (create) and at `0x006E88FD`. The create function frees the old object, allocates 0x1C04 bytes, runs the constructor and stores the result:
+  ```
+  6e4f62  mov    ecx,DWORD PTR ds:0x11795c4
+  6e4f68  test   ecx,ecx
+  6e4f6a  je     0x6e4f7e
+  6e4f6c  mov    esi,ecx
+  6e4f6e  call   0xbea260                   ; destructor?
+  6e4f73  push   esi
+  6e4f74  mov    ecx,0x1090a78              ; heap
+  6e4f79  call   0x86ba60                   ; free
+  6e4f7e  push   0x1c04
+  6e4f83  mov    ecx,0x1090a78
+  6e4f88  call   0x86b930                   ; alloc
+  ...
+  6e4f9d  mov    ecx,DWORD PTR [esp+0x1c]   ; the create function's argument
+  6e4fa1  push   ecx
+  6e4fa2  mov    ecx,eax                    ; this = new block
+  6e4fa4  call   0xbe9e80                   ; constructor
+  6e4fa9  jmp    0x6e4fad
+  6e4fab  xor    eax,eax
+  6e4fad  mov    ds:0x11795c4,eax
+  ```
+  29 instructions in `.text` reference `0x11795C4`
+- Lead: `vendor/fose/src/fose/fose/GameOSDepend.cpp:29` (`g_OSInputGlobals` for 1.7), `GameOSDepend.h:126` (`sizeof == 0x1C04` for 1.1.35 and later). Both match
+- Open: nothing. The other write is a teardown that frees the object and stores NULL: `6e88c0: mov ecx,[0x11795c4]`, `6e88c6: xor edi,edi`, `6e88e0: call 0xbea260`, `6e88eb: call 0x86ba60`, `6e88fd: mov [0x11795c4],edi`
+
+### OSInputGlobals constructor
+
+- Kind: signature
+- Value: `0x00BE9E80`, `OSInputGlobals* __thiscall OSInputGlobals::OSInputGlobals(HINSTANCE hinst)`. Returns `this`, pops one stack argument
+- Status: verified
+- Found: 2026-12-20, objdump
+- Evidence: `be9eb6: mov esi,ecx` (this), `be9eb2: mov eax,[esp+0x5c]` passed as `hinst` to `DirectInput8Create` (see "DirectInput8Create call site"), and the end:
+  ```
+  bea22c  mov    BYTE PTR [esi],bl          ; this+0x00 = 0
+  bea22e  mov    eax,esi                    ; return this
+  ...
+  bea24e  ret    0x4
+  ```
+  Its only caller is `6e4fa4` (above). The type of the argument rests only on its use as `hinst`
+- Open: nothing
+
+### OSInputGlobals device fields
+
+- Kind: offset
+- Value: in `OSInputGlobals`: `+0x04` flags, `+0x08` `IDirectInput8A*`, `+0x2C` keyboard `IDirectInputDevice8A*`, `+0x30` mouse `IDirectInputDevice8A*`, `+0x18F4` count of DirectInput joysticks. Flag bits: `0x1` joysticks, `0x2` mouse, `0x4` keyboard, `0x8` background mouse
+- Status: verified
+- Found: 2026-12-20, objdump, `dinput.h`
+- Evidence: in the constructor, `IDirectInput8A` vtable `+0x0C` is `CreateDevice` and `+0x10` is `EnumDevices`; device vtable `+0x18` `SetProperty`, `+0x2C` `SetDataFormat`, `+0x34` `SetCooperativeLevel` (`dinput.h`, `IDirectInputDevice8A` method order). `0xD9B298` is the IAT slot of `USER32.dll!GetActiveWindow` (`pefile`). The GUID at `0x00EB9AF4` is `612b1d6fa0d5cf11bfc7444553540000` = `GUID_SysKeyboard`, at `0x00EB9AE4` `602b1d6fa0d5cf11bfc7444553540000` = `GUID_SysMouse` (`dinput.h:117-118`). Data formats: `0x00EB9A1C` has `dwDataSize` 0x100 (keyboard), `0x00EB960C` has `dwDataSize` 0x14, the size of `DIMOUSESTATE2`.
+  ```
+  be9edf  cmp    BYTE PTR ds:0x11795cc,0x1  ; bUse Joystick
+  be9ee6  jne    0xbe9f0c
+  be9eeb  or     DWORD PTR [esi+0x4],0x1
+  be9ef4  push   0x1                        ; DIEDFL_ATTACHEDONLY
+  be9ef6  push   esi                        ; pvRef = this
+  be9ef7  push   0xbe9900                   ; callback
+  be9efc  push   ebx                        ; dwDevType = 0
+  be9efd  push   eax
+  be9efe  call   edx                        ; IDirectInput8::EnumDevices
+  be9f00  cmp    DWORD PTR [esi+0x18f4],ebx
+  be9f06  jne    0xbe9f0c
+  be9f08  and    DWORD PTR [esi+0x4],0xfffffffe   ; none found: clear 0x1
+  ...
+  be9f1a  push   0xeb9af4                   ; GUID_SysKeyboard
+  be9f23  call   eax                        ; CreateDevice
+  be9f2d  or     DWORD PTR [esi+0x4],0x4
+  be9f31  mov    DWORD PTR [esi+0x2c],eax
+  be9f39  cmp    BYTE PTR ds:0x11795d8,0x1  ; bBackground Keyboard
+  be9f42  push   0x16                       ; NONEXCLUSIVE|FOREGROUND|NOWINKEY
+  ...
+  be9f55  push   0x15                       ; EXCLUSIVE|FOREGROUND|NOWINKEY
+  ...
+  bea087  cmp    BYTE PTR ds:0x11795e4,0x1  ; bBackground Mouse
+  bea08e  jne    0xbea094
+  bea090  or     DWORD PTR [esi+0x4],0x8
+  ...
+  bea0a2  push   0xeb9ae4                   ; GUID_SysMouse
+  bea0a8  call   edx                        ; CreateDevice
+  bea0ac  mov    ebp,0x2
+  bea0b7  or     DWORD PTR [esi+0x4],ebp
+  bea0ba  mov    DWORD PTR [esi+0x30],eax
+  bea0ce  test   BYTE PTR [esi+0x4],0x8
+  bea0d4  push   0x6                        ; NONEXCLUSIVE|FOREGROUND
+  bea0d8  push   0x5                        ; EXCLUSIVE|FOREGROUND
+  bea0da  call   DWORD PTR ds:0xd9b298      ; GetActiveWindow
+  bea0e7  call   edx                        ; SetCooperativeLevel
+  bea0f1  push   0xeb960c                   ; mouse data format
+  bea0f7  call   edx                        ; SetDataFormat
+  ```
+  `DISCL_*` values from `dinput.h:1230-1234`. The mouse is created whatever the control mode: nothing here checks for a gamepad
+- Lead: `vendor/fose/src/fose/fose/GameOSDepend.h:16-19` names the four flag bits the same way
+- Open: the callback `0x00BE9900` and the joystick array (from `+0x0C`, 4-byte stride)
+
+### Controls settings next to g_OSInputGlobals
+
+- Kind: address
+- Value: four `Setting` objects of 0xC bytes (vtable `0x00DB8684`, value at `+0x4`, name at `+0x8`): `0x011795C8` `bUse Joystick:Controls` (default 1), `0x011795D4` `bBackground Keyboard:Controls` (default 1), `0x011795E0` `bBackground Mouse:Controls` (default 0), `0x011795EC` `fForegroundMouseMult:Controls`. So the byte `0x011795CC` the constructor tests is the value of `bUse Joystick`, `0x011795D8` of `bBackground Keyboard`, `0x011795E4` of `bBackground Mouse`
+- Status: verified
+- Found: 2026-12-20, objdump, `pefile` for the strings
+- Evidence: static initialisers call the bool `Setting` constructor `0x0043B8A0` (`__thiscall`, args name, value):
+  ```
+  d85cb0  push   0x1
+  d85cb2  push   0xea9494                   ; "bUse Joystick:Controls"
+  d85cb7  mov    ecx,0x11795c8
+  d85cbc  call   0x43b8a0
+  d85cd0  push   0x1
+  d85cd2  push   0xea94ac                   ; "bBackground Keyboard:Controls"
+  d85cd7  mov    ecx,0x11795d4
+  d85cdc  call   0x43b8a0
+  d85cf0  push   0x0
+  d85cf2  push   0xea94cc                   ; "bBackground Mouse:Controls"
+  d85cf7  mov    ecx,0x11795e0
+  d85cfc  call   0x43b8a0
+  d85d1a  push   0xea94e8                   ; "fForegroundMouseMult:Controls"
+  d85d1f  mov    ecx,0x11795ec
+  d85d24  call   0x430ff0                   ; float Setting constructor
+  ```
+  and in `0x0043B8A0`: `43b8d1: mov [esi+0x8],eax` (name), `43b8d4: mov [esi+0x4],cl` (value), `43b8d9: mov DWORD PTR [esi],0xdb8684` (vtable)
+- Open: `bUse Joystick` gates DirectInput joystick enumeration only. Whether it also affects XInput is unchecked: the XInput poll below does not read it. The INI loader that overwrites the defaults is not traced, and where `fForegroundMouseMult` is used is unknown
+
+## Per-frame input poll
+
+### OSInputGlobals poll
+
+- Kind: signature
+- Value: `0x00BE8FD0`, `void __thiscall OSInputGlobals::Poll()` (name ours). Reads, in order: XInput pad 0, each DirectInput joystick, the keyboard, the mouse. No stack arguments
+- Status: verified
+- Found: 2026-12-20, objdump, `dinput.h`, `Xinput.h`
+- Evidence: device vtable `+0x1C` `Acquire`, `+0x64` `Poll`, `+0x24` `GetDeviceState` (`dinput.h`, `IDirectInputDevice8A` method order).
+  ```
+  be8fd0  mov    eax,ds:0x11795a0           ; copy the last XINPUT_STATE to 0x11795B0
+  ...
+  be8fef  push   0x11795a0                  ; pState
+  be8ff4  push   0x0                        ; dwUserIndex = 0
+  be9007  call   0x7f3746                   ; XInputGetState
+  be900c  test   eax,eax
+  be900e  jne    0xbe901b
+  be9010  cmp    BYTE PTR [esi],al          ; this+0x00 == 0 ?
+  be9012  mov    BYTE PTR ds:0x11795c0,0x1
+  be9019  je     0xbe9022
+  be901b  mov    BYTE PTR ds:0x11795c0,0x0
+  ...                                       ; joysticks: GetDeviceState(0x50) for each of [esi+0x18f4]
+  be9091  cmp    DWORD PTR [esi+0x2c],0x0   ; keyboard
+  ...
+  be90ed  push   0x100
+  be90f3  call   edx                        ; GetDeviceState(256, this+0x18F8)
+  be90f5  cmp    DWORD PTR [esi+0x30],0x0   ; mouse
+  be90f9  je     0xbe9186
+  be90ff  mov    eax,DWORD PTR [esi+0x1b24] ; copy last mouse state to +0x1B38
+  ...
+  be913a  mov    DWORD PTR [esi+0x1b58],eax ; = 0
+  be9140  mov    DWORD PTR [esi+0x1b5c],eax ; = 0
+  be9146  mov    eax,DWORD PTR [esi+0x30]
+  be914f  call   eax                        ; Acquire
+  be9151  test   eax,eax
+  be9153  je     0xbe916d
+  be9155  cmp    eax,0x1                    ; S_FALSE
+  be9158  je     0xbe916d
+  be915a  xor    eax,eax                    ; failed: zero the 0x14-byte state
+  ...
+  be916d  ...    call   edx                 ; Poll
+  be9178  mov    esi,DWORD PTR [esi+0x30]
+  be9180  push   edi                        ; this+0x1B24
+  be9181  push   0x14                       ; sizeof(DIMOUSESTATE2)
+  be9184  call   ecx                        ; GetDeviceState
+  ```
+  The mouse branch tests only that the device exists. It reads the mouse every frame whatever the control mode, so the game must drop the mouse later, where the state is used. Callers: `0x006198AE`, `0x006E2519`, `0x006E2558`, `0x006E444D`, `0x006E49F8` (all `call 0xbe8fd0`)
+- Open: which caller is the main per-frame one. What sets `this+0x00`, which forces the pad flag off when non-zero
+
+### OSInputGlobals mouse state
+
+- Kind: offset
+- Value: in `OSInputGlobals`: `+0x1B24` current `DIMOUSESTATE2` (`lX` `+0x1B24`, `lY` `+0x1B28`, `lZ` `+0x1B2C`, `rgbButtons[8]` `+0x1B30`), `+0x1B38` last frame's copy. Keyboard: `+0x18F8` current 256-byte state, `+0x19F8` last
+- Status: verified
+- Found: 2026-12-20, objdump, `dinput.h:2004` (`DIMOUSESTATE2` = `lX`, `lY`, `lZ`, `rgbButtons[8]`, 0x14 bytes)
+- Evidence: the `GetDeviceState(0x14, this+0x1B24)` call above, and the 5-dword copy from `+0x1B24` to `+0x1B38` at `be90ff`–`be9134`. Keyboard: `be909d: lea edi,[esi+0x18f8]`, `be90a3: lea eax,[esi+0x19f8]`, `be90ab: call 0xbffa60` (copy 0x100), then `GetDeviceState(0x100, edi)`
+- Open: these are relative deltas only if the device is in relative axis mode. The data format at `0x00EB960C` has `dwFlags` 2 (`DIDF_RELAXIS`, `dinput.h:626`), so they should be, but nothing has been checked at runtime
+
+### Mouse axis getter
+
+- Kind: signature
+- Value: `0x00BE8170`, `LONG __thiscall OSInputGlobals::GetMouseAxis(UInt32 axis)` (name ours). `axis` 1 → `lX`, 2 → `lY`, 3 → `lZ` (wheel), otherwise 0
+- Status: verified
+- Found: 2026-12-20, objdump
+- Evidence:
+  ```
+  be8170  mov    eax,DWORD PTR [esp+0x4]
+  be8174  sub    eax,0x1
+  be8177  je     0xbe819a
+  be8179  sub    eax,0x1
+  be817c  je     0xbe8191
+  be817e  sub    eax,0x1
+  be8181  je     0xbe8188
+  be8183  xor    eax,eax
+  be8185  ret    0x4
+  be8188  mov    eax,DWORD PTR [ecx+0x1b2c]
+  be818e  ret    0x4
+  be8191  mov    eax,DWORD PTR [ecx+0x1b28]
+  be8197  ret    0x4
+  be819a  mov    eax,DWORD PTR [ecx+0x1b24]
+  be81a0  ret    0x4
+  ```
+  13 callers (`call 0xbe8170`): `0x0061F9F2`, `0x0061FA01`, `0x0062773D`, `0x00627746`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E`, `0x0076EF4C`, `0x0076EF59`, `0x0077C24D`, `0x0077C25C`, `0x0077C269`. Outside the poll and the constructor, no other code reads `+0x1B24` or `+0x1B28` directly
+- Open: which caller feeds the camera look, and what gamepad check sits there. The pairs (X then Y) are the likely look code. `0x0062773D` is near the XInputGetState call at `0x00627691`
+
+### XInput pad state
+
+- Kind: address
+- Value: `0x011795A0` the current `XINPUT_STATE` of pad 0, `0x011795B0` last frame's copy, `0x011795C0` a byte set to 1 when `XInputGetState` succeeds and `OSInputGlobals+0x00` is 0
+- Status: verified
+- Found: 2026-12-20, objdump, `Xinput.h:194` (`XINPUT_GAMEPAD`: `wButtons`, `bLeftTrigger`, `bRightTrigger`, `sThumbLX`, ...)
+- Evidence: the poll above. A reader of the byte:
+  ```
+  be7f24  cmp    BYTE PTR ds:0x11795c0,0x0
+  be7f2b  je     0xbe7f70
+  be7f2d  movsx  eax,WORD PTR ds:0x11795a8  ; XINPUT_STATE+8 = sThumbLX
+  be7f34  ret    0x8
+  be7f37  cmp    BYTE PTR ds:0x11795c0,0x0
+  be7f3e  je     0xbe7f70
+  be7f40  movsx  eax,WORD PTR ds:0x11795aa  ; sThumbLY
+  ```
+  Other readers of `0x011795C0`: `0x00BE7F4A`, `0x00BE7F5D`, `0x00BE8C30`, `0x00BE92F0`, `0x00BE9392`, `0x00BE95E9`, `0x00BE97BA`, `0x00BE9851`
+- Open: whether this byte is what the game means by gamepad mode, or whether that lives elsewhere (a menu setting, or a check in the look code). The readers above are the place to start
