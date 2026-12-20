@@ -11,21 +11,24 @@ The plugin adds mouse movement (gyro, trackpad) to the right stick's camera look
 in gamepad mode. It works in the game (tested 2026-12-20). Settings are in
 `fo3_mixed_input.ini`: `fMouseScaleX`/`fMouseScaleY` scale the mouse per axis.
 
-New on the `tuning-log` branch, not yet tested in game: a tuning log for
+New on the `tuning-log` branch, tested in game on 2026-12-20: a tuning log for
 setting up Steam Input's gyro and flick stick. With `bTuningLog=1` under
-`[Debug]`, the log gives the dots per 360 (mouse counts for one full turn) in
-two ways:
+`[Debug]`, the log gives the dots per 360 (mouse counts for one full turn),
+worked out from the settings and measured from full turns.
 
-- worked out from the game's mouse sensitivity and `fMouseScaleX`, assuming the
-  game turns in radians;
-- measured: each time the camera has turned a full circle from the mouse alone,
-  one line with the counts it took.
+What the test showed:
 
-If the two agree, the radians guess is confirmed, and the worked-out number can
-be trusted at any setting. The line also gives the zoom factor, so a turn while
-aiming or scoped shows what zoom does to the number.
+- The worked-out and measured numbers agree, within 0.1%. So the formula is
+  right: dots per 360 = 2π / (`fMouseScaleX` × `fMouseSensitivity` × f).
+- f, the zoom factor, is not 1 when unzoomed, as we had guessed. It was
+  0.733333 unzoomed and 0.333333 with the sniper scope. With the game's
+  sensitivity at 0.002 and `fMouseScaleX` 1, that is 4284 dots per 360 unzoomed
+  and 9425 with the sniper scope. Zoom slows the turn, the way the game does it
+  in keyboard mode.
+- What f is made of (we guess a fixed 75 divided by the field of view) is not
+  checked.
 
-**Next step:** the user runs the test below and reports the tuning lines.
+**Next step:** the user merges PR #9. Then, if wanted, the next branch below.
 
 ## Open pull requests
 
@@ -68,9 +71,14 @@ does not turn the heading (vtable `+0x214` not 0, see "Look turn scale").
 
 ## Next branch (proposal)
 
-Depends on the tuning log result. If measured and computed agree, mark the
-units verified and close the open questions. Then, if wanted: Steam Input's
-gyro and flick stick settings for a chosen dots per 360, in a short how-to.
+Open choices, for the user:
+
+- Steam Input wants one dots per 360 number, but the game's changes with zoom.
+  An INI option could cancel f for the mouse, so gyro turns the same amount
+  zoomed and unzoomed (flick stick stays exact while aiming), or keep it as it
+  is now (gyro is slower while aiming, as with a real mouse).
+- Find what the two floats behind f are, so the log can say whether the
+  field of view setting changes the unzoomed number.
 
 Left alone on purpose: hold-to-orbit mode ("Hold-to-orbit look flags"), where
 the game drops vertical look in gamepad mode. It only matters while the view
