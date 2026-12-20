@@ -2,6 +2,7 @@
 
 #include "game.h"
 #include "log.h"
+#include "tuning_log.h"
 
 #include <cstdint>
 #include <cstring>
@@ -12,7 +13,8 @@
 // There X is in edi and [esp+0x18], Y in esi and [esp+0x14]; the game reads
 // both copies later. The stub lets AddMouseToLook change the stack copies,
 // reloads the registers from them, replays the cmp and jumps back to the je
-// after it.
+// after it. It also passes ebp, the look handler's this, for the tuning log
+// (notes/addresses.md, "Look heading read").
 
 namespace
 {
@@ -28,7 +30,7 @@ bool g_loggedFirstAdd = false;
 
 std::uintptr_t g_lookReturn = game::kLookHookReturn;
 
-void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y)
+void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* lookThis)
 {
     // Outside gamepad mode the game already reads the mouse here.
     if (!reinterpret_cast<game::IsGamepadModeFn>(game::kIsGamepadMode)())
@@ -40,6 +42,8 @@ void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y)
 
     const auto mouseX = *reinterpret_cast<const std::int32_t*>(input + game::kMouseDeltaXOffset);
     const auto mouseY = *reinterpret_cast<const std::int32_t*>(input + game::kMouseDeltaYOffset);
+    if (TuningLogEnabled())
+        TuningFrame(lookThis, mouseX, *x);
     if (mouseX == 0 && mouseY == 0)
         return;
 
@@ -75,12 +79,13 @@ __declspec(naked) void LookHookStub()
 {
     __asm {
         pushad                              // 0x20 bytes
-        lea     eax, [esp + 0x20 + 0x14]    // &Y
+        push    ebp                         // lookThis
+        lea     eax, [esp + 0x04 + 0x20 + 0x14]  // &Y
         push    eax
-        lea     eax, [esp + 0x04 + 0x20 + 0x18]  // &X
+        lea     eax, [esp + 0x08 + 0x20 + 0x18]  // &X
         push    eax
         call    AddMouseToLook
-        add     esp, 8
+        add     esp, 12
         popad
         mov     edi, [esp + 0x18]
         mov     esi, [esp + 0x14]
