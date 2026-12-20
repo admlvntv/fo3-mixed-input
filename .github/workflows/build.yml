@@ -1,0 +1,24 @@
+name: build
+
+# Compiles with real MSVC, which catches anything clang-cl accepts and cl does not.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msvc-win32:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -A Win32
+      - run: cmake --build build --config RelWithDebInfo
+      - run: python scripts/verify-dll.py build/RelWithDebInfo/fo3_mixed_input.dll
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fo3_mixed_input-msvc
+          path: build/RelWithDebInfo/fo3_mixed_input.dll
+          if-no-files-found: error
