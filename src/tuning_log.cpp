@@ -2,6 +2,7 @@
 
 #include "game.h"
 #include "log.h"
+#include "zoom.h"
 
 #include <cmath>
 #include <cstdint>
@@ -39,17 +40,6 @@ bool g_loggedStart = false;
 float MouseSensitivity()
 {
     return *reinterpret_cast<const float*>(game::kMouseSensitivityValue);
-}
-
-// f from "Look turn scale", computed the way the look code does.
-float TurnScale()
-{
-    const auto object = *reinterpret_cast<const std::uint8_t* const*>(game::kTurnScaleObjectPtr);
-    if (object == nullptr)
-        return 1.0f;
-    const float a = *reinterpret_cast<const float*>(game::kTurnScaleA);
-    const float b = *reinterpret_cast<const float*>(object + game::kTurnScaleBOffset);
-    return a > b ? b / a : 1.0f;
 }
 
 // Dots per 360 if the heading is in radians, or 0 if a factor is 0.
@@ -107,7 +97,7 @@ void TuningFrame(const void* lookThis, std::int32_t mouseX, std::int32_t stickX)
 {
     const DWORD now = GetTickCount();
     const float heading = ReadHeading(lookThis);
-    const float turnScale = TurnScale();
+    const float turnScale = ZoomTurnScale();
 
     if (!g_loggedStart)
     {
