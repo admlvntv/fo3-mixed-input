@@ -172,8 +172,8 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   6e4fad  mov    ds:0x11795c4,eax
   ```
   29 instructions in `.text` reference `0x11795C4`
-- Lead: `vendor/fose/src/fose/fose/GameOSDepend.cpp:29` (`g_OSInputGlobals` for 1.7), `GameOSDepend.h:131` (`sizeof == 0x1C04` for 1.1.35 and later). Both match
-- Open: what `0x006E88FD` writes (likely the teardown storing NULL)
+- Lead: `vendor/fose/src/fose/fose/GameOSDepend.cpp:29` (`g_OSInputGlobals` for 1.7), `GameOSDepend.h:126` (`sizeof == 0x1C04` for 1.1.35 and later). Both match
+- Open: nothing. The other write is a teardown that frees the object and stores NULL: `6e88c0: mov ecx,[0x11795c4]`, `6e88c6: xor edi,edi`, `6e88e0: call 0xbea260`, `6e88eb: call 0x86ba60`, `6e88fd: mov [0x11795c4],edi`
 
 ### OSInputGlobals constructor
 
@@ -239,5 +239,5 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   bea0f7  call   edx                        ; SetDataFormat
   ```
   `DISCL_*` values from `dinput.h:1230-1234`. The mouse is created whatever the control mode: nothing here checks for a gamepad
-- Lead: `vendor/fose/src/fose/fose/GameOSDepend.h:14-20` names the four flag bits the same way
+- Lead: `vendor/fose/src/fose/fose/GameOSDepend.h:16-19` names the four flag bits the same way
 - Open: the callback `0x00BE9900` and the joystick array (from `+0x0C`, 4-byte stride)
