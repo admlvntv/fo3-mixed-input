@@ -25,4 +25,20 @@ inline constexpr std::uint8_t kLookHookOriginal[] = {0x80, 0x3D, 0xD0, 0xBC, 0x0
 
 // "Look input source switch": the bInvertYValues value byte the hooked cmp reads.
 inline constexpr std::uintptr_t kInvertYValue = 0x0107BCD0;
+
+// "Look rotation apply": the fMouseSensitivity value (float) the look code
+// multiplies X and Y by.
+inline constexpr std::uintptr_t kMouseSensitivityValue = 0x0107BCE0;
+
+// "Look turn scale": the turn is also multiplied by f = b / a when a > b, else 1,
+// where a is the float at kTurnScaleA and b the float at kTurnScaleBOffset in
+// the object *kTurnScaleObjectPtr.
+inline constexpr std::uintptr_t kTurnScaleA = 0x0116DA00;
+inline constexpr std::uintptr_t kTurnScaleObjectPtr = 0x0107A224;
+inline constexpr std::uintptr_t kTurnScaleBOffset = 0xBC;
+
+// "Look heading read": float __thiscall GetHeading(this, int), vtable slot of
+// the look handler's this (ebp at kLookHookSite). The look code passes 0.
+using GetHeadingFn = float(__thiscall*)(const void* self, std::int32_t);
+inline constexpr std::uintptr_t kGetHeadingVtableOffset = 0x2BC;
 }
