@@ -1,0 +1,34 @@
+name: release
+
+# Pushing a tag like v1.0.0 builds the DLL with MSVC and publishes a GitHub
+# Release with a zip laid out like the game folder (Data/FOSE/Plugins), so it
+# can be extracted into the game folder or installed with a mod manager.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -A Win32
+      - run: cmake --build build --config RelWithDebInfo
+      - run: python scripts/verify-dll.py build/RelWithDebInfo/fo3_mixed_input.dll
+      - name: Package
+        shell: pwsh
+        run: |
+          $plugins = "package/Data/FOSE/Plugins"
+          New-Item -ItemType Directory -Force $plugins | Out-Null
+          Copy-Item build/RelWithDebInfo/fo3_mixed_input.dll $plugins
+          Copy-Item data/fo3_mixed_input.ini $plugins
+          Copy-Item README.md, LICENSE package
+          Compress-Archive -Path package/* -DestinationPath "fo3_mixed_input-$env:GITHUB_REF_NAME.zip"
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME "fo3_mixed_input-$env:GITHUB_REF_NAME.zip" --title $env:GITHUB_REF_NAME --generate-notes
