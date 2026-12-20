@@ -1,9 +1,9 @@
 name: build
 
 # Compiles with real MSVC, which catches anything clang-cl accepts and cl does not.
-# Runs on pull requests and by hand only, to save Actions minutes: Windows
-# runners count double against a private repo's allowance.
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
