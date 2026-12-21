@@ -49,4 +49,10 @@ inline constexpr std::uintptr_t kSceneGraphFovOffset = 0xBC;
 // the look handler's this (ebp at kLookHookSite). The look code passes 0.
 using GetHeadingFn = float(__thiscall*)(const void* self, std::int32_t);
 inline constexpr std::uintptr_t kGetHeadingVtableOffset = 0x2BC;
+
+// "Seated heading": int __thiscall GetSitState(this), vtable slot of the same
+// object. In state 4, seated, the game does not multiply X by the zoom factor.
+using GetSitStateFn = int(__thiscall*)(const void* self);
+inline constexpr std::uintptr_t kGetSitStateVtableOffset = 0x214;
+inline constexpr int kSitStateSeated = 4;
 }

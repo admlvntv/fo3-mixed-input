@@ -17,7 +17,8 @@
    adds the mouse's X and Y counts, times `fMouseScaleX`/`fMouseScaleY`, to the
    stick's X and Y. With `bMouseIgnoreZoom=1` it first divides the mouse counts
    by the factor the game is about to multiply the turn by ("Look turn scale"),
-   so zoom does not slow the mouse. Fractions left by the factors carry over to
+   so zoom does not slow the mouse. Seated, it leaves X undivided, because the
+   game does not apply the factor to it ("Seated heading"). Fractions left by the factors carry over to
    the next frame. The game then applies invert-Y and `fMouseSensitivity` to the
    sum, as it does to the mouse in keyboard mode. Outside gamepad mode the hook
    does nothing, because the game already reads the mouse there.
