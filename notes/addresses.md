@@ -544,7 +544,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 
 - Kind: address
 - Value: `0x0108D0A0`, a dword: field `+0x8` of the static object at `0x0108D098` (the VATS object, name ours). Set by `0x007CFB90` (`__thiscall`, the new mode as its one stack argument). 0 is no VATS, the only mode in which the look handler reads the stick or the mouse, so the look hook does not run in VATS. 1 to 3 share one case, which works on the target in `0x0108D014`; 4 works on the first entry of the object's list
-- Status: verified (the field, its setter, the case table, and that the Vats control sets modes 1 and 2); unverified (the names of the modes: 1 target selection, 2 and 3 limb selection or zoom, 4 playback. They are from xNVSE's `VATSCameraData::Mode` in `GameAPI.h`, for New Vegas)
+- Status: verified (the field, its setter, the case table, and that the Vats control sets modes 1 and 2)
 - Found: 2026-12-20, objdump, `pefile` (tables, vtables by RTTI name)
 - Evidence: the look handler and its table at `0x0077C670`:
   ```
@@ -576,7 +576,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   695b66  call   0x7cfb90
   ```
   Case 1-3: `77b568: mov esi,DWORD PTR ds:0x108d014`. Case 4: `77b3c8: mov ecx,0x108d098`, `77b3cd: call 0x7cf350` (returns the first list entry). Mode 4 is set at `0x0068DDFC`
-- Open: nothing the plugin needs
+- Open: what modes 1 to 4 each stand for. Not needed by the plugin
 
 ### Look code skip flags
 
@@ -719,8 +719,8 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   - `0x0107BA67`: control 13, "Toggle POV", is held (see "Control names")
   - `0x0107BA64`: the orbit camera started by itself (see "Auto vanity mode")
 
-  Pressing Toggle POV switches to third person and turns the orbit camera on at once. Letting go turns it off. If that was before `fVanityModeDelay` (`0x00F5E970`, 0.25 s) it was a tap, and the view switches. While the button is held in gamepad mode, the look code takes only the stick axis that is pushed further: X turns the orbit camera, Y goes to the wheel slot `[esp+0x1c]`, which changes the camera distance `0x0107BDBC`. That leaves no stick input for up and down, and the orbit code drops Y in gamepad mode (see "Look rotation apply"), the plugin's mouse Y included. So with the plugin the mouse turns the orbit camera sideways only
-- Status: verified (the writes, the settings, the control, and where stick and mouse go); unverified (that the view is third person during the hold: `+0x5AA`, which `0x00775430(0)` sets to 1, is a sibling of `+0x5A8`, FOSE's `bThirdPerson`)
+  Pressing Toggle POV switches to third person and turns the orbit camera on at once. Letting go turns it off. If that was before `fVanityModeDelay` (`0x00F5E970`, 0.25 s) it was a tap, and the view switches. While the button is held in gamepad mode, the look code uses one stick axis at a time. Y goes to the wheel slot `[esp+0x1c]`, which changes the camera distance `0x0107BDBC`, and it wins whenever it is outside the dead zone: it is compared with X / 5, which is at most 6553, below the dead zone of 8689. X / 5 is left to turn the orbit camera, but at full stick that is `fXenonMinLookSpeed` × `fXenonHorizLookSpeed` × frame time = 0.05 × 1500 × frame time, cut to a whole number: 0 above 75 frames per second, so the stick then does not turn the orbit camera at all. The hook adds the mouse after that step, so the mouse is not affected. That leaves no stick input for up and down, and the orbit code drops Y in gamepad mode (see "Look rotation apply"), the plugin's mouse Y included. So with the plugin the mouse turns the orbit camera sideways only
+- Status: verified (the writes, the settings, the control, and where stick and mouse go; in game, that the mouse turns the orbit camera sideways only and the stick's Y changes the distance); unverified (that the frame rate is why the stick's X did nothing in game, and that the view is third person during the hold: `+0x5AA`, which `0x00775430(0)` sets to 1, is a sibling of `+0x5A8`, FOSE's `bThirdPerson`)
 - Found: 2026-12-20, objdump, `pefile` (setting names)
 - Evidence: in `0x00788350`, the player's per-frame update (slot `+0x2F8` of `PlayerCharacter`'s vtable `0x00E18114`; it calls the look handler at `0x007889D3`, before this code):
   ```
@@ -755,14 +755,27 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   The stick while the button is held, in the look code:
   ```
   77c03d  mov    DWORD PTR [esp+0x24],eax   ; Y, to [esp+0x1c] after two pushes
-  77c066  mov    DWORD PTR [esp+0x18],edi   ; X
-  77c083  cmp    ecx,eax                    ; |Y| against |X|
+  77c056  mov    eax,0x66666667             ; X / 5
+  77c05b  imul   ecx
+  77c05d  sar    edx,1
+  77c066  mov    DWORD PTR [esp+0x18],edi   ; X / 5
+  77c073  mov    eax,ebx                    ; Y as read
+  77c083  cmp    ecx,eax                    ; |Y| against |X / 5|
   77c085  jle    0x77c092
   77c087  xor    edi,edi                    ; Y larger: X = 0
   77c089  mov    DWORD PTR [esp+0x18],edi
   77c08d  jmp    0x77c272
   77c092  mov    DWORD PTR [esp+0x1c],0x0   ; else Y = 0
   ```
+  X / 5 then goes through the ordinary stick scaling. Its length is 6553 / 32767 = 0.2 at full stick; multiplied by itself `iXenonHorizLookAccel` (2) times that is 0.04, so the minimum applies:
+  ```
+  77c1ae  fld    DWORD PTR ds:0x107babc     ; fXenonMinLookSpeed, 0.05
+  77c1b8  fld    DWORD PTR ds:0x107bbb0     ; fXenonHorizLookSpeed, 1500
+  ...
+  77c204  fld    DWORD PTR [esp+0x7c]       ; frame time
+  77c20e  call   0xc00690                   ; ftol: whole number, toward 0
+  ```
+  Defaults from the initialisers (`cf9240: fld DWORD PTR ds:0xdb91dc` = 0.05, `cf9270: fld DWORD PTR ds:0xdc22f0` = 1500, `cf92d0: push 0x2`); this install's `FalloutPrefs.ini` also has 1500.
   The camera code adds the angles to the player's heading and pitch, `0x0107BA1C` and `0x0107BA14` (see "Look heading read"):
   ```
   77dc6d  fld    DWORD PTR ds:0x107bdc0
@@ -772,13 +785,13 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77dcd6  fadd   DWORD PTR ds:0x107ba14
   ```
   Settings, with `pefile` (vtable, value, name): `0x00F5E970` 0.25 "fVanityModeDelay", `0x00F5E9D0` 30.0 "fVanityModeXMult", `0x00F5E9DC` 10.0 "fVanityModeYMult". Other writes: `76cc37` and `76cc68`, in `0x0076CC20`, which clears all three flags
-- Open: nothing the plugin needs. In game on 2026-12-20, ordinary third person worked with the hook; the orbit camera has not been tried with it
+- Open: nothing the plugin needs. In game on 2026-12-20, the maintainer held Toggle POV: the mouse circled the camera left and right and did nothing up and down; the stick's up and down zoomed, and its left and right did nothing. To confirm the reason: with the game capped at 60 frames per second, the stick should circle slowly, about 30 degrees per second
 
 ### Auto vanity mode
 
 - Kind: address
 - Value: `0x0107BA64`, a byte: the orbit camera started by itself, because nothing was pressed for `fVanityModeAutoDelay` (`0x00F5E9F4`, 30 s; counted in `0x0107BA6C`). The camera then moves on its own, with the angles in `0x0107BB80` and `0x0107BB78`. `bDisableAutoVanityMode:General` turns it off. The look handler returning 1, which it does when X, Y or the wheel is not 0, resets the count and ends the mode. The look hook changes X and Y before that test, so with the plugin mouse movement (gyro included) counts as input here, like the stick
-- Status: verified (the code); unverified (the effect with the plugin in game)
+- Status: verified (the code; in game on 2026-12-20, that the mode starts by itself and that mouse movement ends it)
 - Found: 2026-12-20, objdump, `pefile` (setting names)
 - Evidence: the look handler's result, and its use in `0x00788350`:
   ```
@@ -811,7 +824,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   78aaef  mov    BYTE PTR ds:0x107ba5b,0x1
   ```
   Setting initialiser: `cf93c2: push 0xe18fa8` ("bDisableAutoVanityMode:General"), `cf93c7: mov ecx,0x107bc60`
-- Open: a gyro that is never quite still would keep this mode from starting. To see in game: leave the controller alone for 30 seconds
+- Open: a gyro that is never quite still would keep this mode from starting. Follows from the code, not separately reported from the game
 
 ### Control names
 
