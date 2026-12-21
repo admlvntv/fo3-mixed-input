@@ -538,7 +538,113 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   Stick getter jump table at `0x00BE7F78` (read with `pefile`): `be7f01 be7f06 be7f0c be7f12 be7f18 be7f1e be7f24 be7f37 be7f4a be7f5d` for axes 1–10. Axis 9 → `be7f53: movsx eax,WORD PTR ds:0x11795ac`, axis 10 → `be7f66: movsx eax,WORD PTR ds:0x11795ae`; `0x011795A0` is the `XINPUT_STATE`, so `+0xC` and `+0xE` are `Gamepad.sThumbRX`/`sThumbRY` (`Xinput.h:194-209`). Both return 0 unless `0x011795C0` is set.
   Look-switch table at `0x0077C670`: `['0x77bfb8', '0x77b55e', '0x77b55e', '0x77b55e', '0x77b3c8']`.
   Settings (initialiser: name string, `Setting` object): `cf8fa2 push 0xe18d00 "bInvertYValues:Controls"`, `mov ecx,0x107bccc`; `cf8e5a push 0xe18c20 "fMouseSensitivity:Controls"`, `mov ecx,0x107bcdc`; `cf92d2 push 0xe18f24 "iXenonHorizLookAccel:Controls"`, `mov ecx,0x107bd00`; `cf92f2 push 0xe18f44 "iXenonVertLookAccel:Controls"`, `mov ecx,0x107bb24`; `cf924a push 0xe18ec8 "fXenonMinLookSpeed:Controls"`, `mov ecx,0x107bab8`; `cf927a push 0xe18ee4 "fXenonHorizLookSpeed:Controls"`, `mov ecx,0x107bbac`; `cf92aa push 0xe18f04 "fXenonVertLookSpeed:Controls"`, `mov ecx,0x107bb3c`. The look code reads each value at object `+0x4`
-- Open: the exact stick scaling (frame time is `[esp+0x7c]`, a stack argument) is not worked out
+- Open: nothing. The stick's scaling is in "Stick scaling"
+
+### Stick scaling
+
+- Kind: address
+- Value: `0x0077C09C`-`0x0077C249`, in the look handler's gamepad path (see "Look input source switch"). It turns the right stick into X and Y, the whole numbers the hook adds the mouse to. With x and y the raw axes, dt the frame time in seconds (see "Look frame time"):
+  1. An axis with |value| below 8689 is set to 0. Each axis has its own dead zone, and what is left is not rescaled: just outside it the axis starts at 8689, not at 0.
+  2. a = |x| / 32767, b = |y| / 32767, L = min(1, √(a² + b²)).
+  3. X = trunc(a / L × max(`fXenonMinLookSpeed`, L^`iXenonHorizLookAccel`) × `fXenonHorizLookSpeed` × dt)
+  4. Y = trunc(b / L × max(`fXenonMinLookSpeed`, L^`iXenonVertLookAccel`) × `fXenonVertLookSpeed` × dt)
+  5. X gets the sign of x, Y the opposite sign of y (stick up is a negative Y, as with the mouse).
+
+  Afterwards X and Y get the same treatment as the mouse's: invert-Y, `fMouseSensitivity` and the zoom factor (see "Look rotation apply", "Look turn scale"). So `fMouseSensitivity` changes the stick's speed too
+- Settings, value address and default: `fXenonMinLookSpeed` `0x0107BABC` 0.05, `fXenonHorizLookSpeed` `0x0107BBB0` 1500, `fXenonVertLookSpeed` `0x0107BB40` 1200, `iXenonHorizLookAccel` `0x0107BD04` 2, `iXenonVertLookAccel` `0x0107BB28` 2
+- What follows from the formula:
+  - The "Accel" settings are the exponent of the response curve, not an acceleration over time. Nothing is remembered between frames.
+  - The curve uses the length L of both axes together, so pushing diagonally does not slow either axis. L stops at 1 but a and b are not reduced, so a stick that reports both axes full turns both at full speed.
+  - With the defaults the minimum speed never applies in normal look: L is at least 8689 / 32767 = 0.265 outside the dead zone, and 0.265² = 0.070 is above 0.05. It applies while Toggle POV is held, where X is divided by 5 first (see "Hold-to-orbit look flags").
+  - The fraction cut off by trunc is lost, not carried over. So the stick turns a little slower than its settings say, most of all just outside the dead zone, and by an amount that depends on the frame time. Computed with the defaults and `fMouseSensitivity` 0.002, no zoom, in degrees per second:
+
+    | Stick X | without the cut | 10 ms frames | 16 ms | 17 ms | 33 ms |
+    | --- | --- | --- | --- | --- | --- |
+    | 8689 | 12.1 | 11.5 | 7.2 | 6.7 | 10.4 |
+    | 16384 | 43.0 | 34.4 | 43.0 | 40.4 | 41.7 |
+    | 32767 | 171.9 | 160.4 | 171.9 | 168.5 | 170.2 |
+- Status: verified (the code, and the formula against it in an emulator); not measured in game
+- Found: 2026-12-20, objdump (raw bytes checked for `fdiv`/`fidivr`, whose operand order disassemblers can swap), Unicorn
+- Evidence: the dead zone is quoted in "Look input source switch". Then:
+  ```
+  77c112  fild   DWORD PTR [esp+0x18]       ; |x|
+  77c11a  fld    QWORD PTR ds:0xdc8dc8      ; 32767.0
+  77c120  fdiv   st(1),st                   ; dc f9
+  77c124  fstp   DWORD PTR [esp+0x54]       ; a
+  77c128  fidivr DWORD PTR [esp+0x14]       ; da 7c 24 14
+  77c12c  fstp   DWORD PTR [esp+0x58]       ; b
+  77c132  fstp   DWORD PTR [esp+0x5c]       ; 0
+  77c136  call   0x432bd0                   ; length of the vector at ecx = esp+0x54
+  77c13f  fld1
+  77c145  fcom   st(1)                      ; L above 1: L = 1
+  ...
+  77c162  fdiv   st,st(1)
+  77c166  fstp   DWORD PTR [esp+0x28]       ; a / L
+  77c16e  fdiv   st,st(1)
+  77c170  fstp   DWORD PTR [esp+0x20]       ; b / L
+  77c17e  cmp    eax,ecx                    ; loop iXenonHorizLookAccel times
+  77c180  jge    0x77c191
+  77c182  fld    DWORD PTR [esp+0x18]       ; starts at 1
+  77c189  fmul   st,st(1)                   ; times L
+  ...                                       ; the same for Y in [esp+0x14]
+  77c1d4  fcom   st(1)                      ; the larger of that and fXenonMinLookSpeed
+  ...
+  77c1f8  fld    DWORD PTR [esp+0x18]
+  77c1fc  fmul   DWORD PTR [esp+0x28]       ; a / L
+  77c200  fmul   DWORD PTR [esp+0x24]       ; fXenonHorizLookSpeed
+  77c204  fld    DWORD PTR [esp+0x7c]       ; dt
+  77c20a  fmulp  st(2),st
+  77c20e  call   0xc00690                   ; ftol: whole number, toward 0
+  ```
+  Defaults: `cf9240 fld ds:0xdb91dc` = 0.05, `cf9270 fld ds:0xdc22f0` = 1500, `cf92a0 fld ds:0xdc2190` = 1200, `cf92d0 push 0x2`, `cf92f0 push 0x2`; each initialiser then names its setting as listed in "Look input source switch".
+  Emulator: `0x0077C09C`-`0x0077C276` run on the exe's own bytes, with x and y written to `0x011795AC`/`0x011795AE`, against the formula, for 20,000 random sticks and frame times of 10 to 166 ms, half of them with random settings. 19,988 gave the same X and Y. The other 12 differ by 1 where the untruncated value is within 0.001 of a whole number, which is float rounding
+- Open: nothing the plugin needs
+
+### Look frame time
+
+- Kind: address
+- Value: the look handler's first stack argument (`[esp+0x7c]` in the look code), in seconds. Outside VATS it is the time since the last frame in whole milliseconds from `GetTickCount`, held between 10 and 166, × 0.001, × the game's time multiplier `0x00F75450` (1 at normal speed). So the stick turns less per frame in slow motion, and a frame longer than 166 ms counts as 166. A frame shorter than 10 ms is padded with `Sleep` and counts as 10
+- The timer (name ours) is the static object at `0x01090BA0`: `+0x04` a fixed frame time in milliseconds that replaces the measured one when it is not 0, `+0x0C` (`0x01090BAC`) the result, `+0x10` the last tick count. Its update is `0x0086C280` (`__thiscall`, the tick count as its one argument)
+- Status: verified (the code); not measured in game
+- Found: 2026-12-20, objdump, `pefile` (imports, constants)
+- Evidence: the update:
+  ```
+  6e43bb  call   DWORD PTR ds:0xd9b090      ; GetTickCount
+  6e43c1  push   eax
+  6e43c2  mov    ecx,0x1090ba0
+  6e43c7  call   0x86c280
+  ...
+  86c299  fcomp  DWORD PTR [esi+0x4]        ; fixed frame time, 0 = none
+  86c2a1  jnp    0x86c2f8
+  ...
+  86c2fa  sub    eax,DWORD PTR [esi+0x10]   ; ms since the last frame
+  86c309  cmp    eax,0xa6
+  86c312  jbe    0x86c31b
+  86c314  mov    eax,0xa6                   ; at most 166
+  86c31b  cmp    eax,0xa
+  86c31e  jae    0x86c333
+  86c328  call   DWORD PTR ds:0xd9b074      ; Sleep(10 - ms)
+  86c32e  mov    eax,0xa                    ; at least 10
+  86c345  fmul   QWORD PTR ds:0xdbbcb0      ; 0.001
+  86c34e  fstp   DWORD PTR [esi+0xc]
+  86c354  fmul   DWORD PTR ds:0xf7544c      ; current time multiplier
+  86c35b  fstp   DWORD PTR [esi+0xc]
+  ```
+  On the way to the player's per-frame update, which hands its argument on to the look handler:
+  ```
+  6e476a  fld    DWORD PTR ds:0x1090bac
+  6e477d  mov    ecx,0x108d098              ; VATS object
+  6e4782  call   0x7cf0c0
+  6e4787  fmul   DWORD PTR [esp+0x4]
+  6e478b  mov    edx,DWORD PTR [esi+0x2f8]
+  6e47a3  call   edx                        ; 0x00788350
+  ...
+  7889c1  fld    DWORD PTR [ebp+0x8]
+  7889d0  fstp   DWORD PTR [esp]
+  7889d3  call   0x77b3a0                   ; look handler
+  ```
+  `0x007CF0C0` returns `[0x00F75450]` / `[0x00F7544C]` unless the VATS mode is 4 (`7cf0ca: cmp DWORD PTR [esi+0x8],0x4`, `7cf106: fld ds:0xf75450`, `7cf10d: fdiv ds:0xf7544c`), so the second multiplier cancels the first. Both are 1.0 in the exe
+- Open: nothing the plugin needs. The fixed frame time is set from `iFPSClamp:General` (value `0x0107A4D8`; `cf4862: push 0xe118d8`, `cf4867: mov ecx,0x107a4d4`) as 1000 / value when that is 1 to 199: `6eb58a: mov eax,ds:0x107a4d8`, `6eb5b0: fdivr QWORD PTR ds:0xdb8c48` (1000.0), `6eb5ba: fstp DWORD PTR ds:0x1090ba4`. It is 0, the default, in this install's INI. `0x006ED97E` does the same from `iFPS:CameraPath` (value `0x0107A478`; `cf4960: push 0x3c`, `cf4962: push 0xe119d8`, `cf4967: mov ecx,0x107a474`), but only when control 30 (`6ed8d6: push 0x1e`) switches on a mode that makes a numbered folder or file name (`"%s%03d"`, `0x006ED92F`), by its setting a camera path recording; switching it off sets 0 again (`0x006ED992`)
 
 ### VATS mode
 

@@ -15,42 +15,8 @@ is the entry point for players; `docs/steam-input.md` is the setup guide.
 The source comments explain the asm stub, the patch bytes and the terms used, for
 readers new to the code.
 
-**Next step:** work through the unknowns below, so that everything the plugin
-relies on is documented and nothing is left as a magic value.
-
-## Next: the unknowns
-
-The goal is an answer with evidence for each `Open` line in
-`notes/addresses.md`, starting with what the plugin's own code touches. One
-branch per group. Proposed next branch: stick scaling.
-
-1. **Zoom factor** ("Look turn scale"). Done: the current field of view divided
-   by the `fDefaultWorldFOV` setting. Optional checks in game, with
-   `bTuningLog=1`: in third person, unzoomed, the zoom factor should read 1; after
-   the console command `SetCameraFOV 90 90` it should read 1 in first person too.
-2. **Camera states** ("VATS mode", "Hold-to-orbit look flags", "Auto vanity
-   mode", "Control names"). Done: the switch is on the VATS mode, and the hook
-   runs only outside VATS; control 13 is Toggle POV; the second look branch is
-   the orbit camera. Checked in game: the mouse turns the orbit camera sideways
-   only, and mouse movement ends the idle camera. Not explained: the stick
-   does not turn the orbit camera in game, though by the code it should, slowly,
-   at 60 frames per second. The plugin does not depend on it.
-3. **Heading and pitch** ("Look rotation apply", "Actor pitch and heading",
-   "Seated heading"). Done: the fields, getters and setters are confirmed, and
-   the heading wraps in [0, 2π). Found on the way: when the player sits in a
-   chair, the game turns a separate angle and does not apply the zoom factor to
-   it, but the look hook still cancelled that factor, so the mouse turned too far
-   sideways (seen in game). The hook now skips the correction for X while seated.
-   Checked in game: fixed.
-4. **Stick scaling** ("Look input source switch"). The formula from the stick to
-   the look value, including frame time.
-5. **Input code the plugin does not use.** The other callers of the XInput
-   imports, the mouse axis getter, `IsGamepadMode` and the input poll, the
-   joystick fields, and the INI name of the 360 Controller option. Lowest
-   priority: decide with the maintainer how far to go.
-
-Along the way, tidy `Open` lines that hold an answer instead of a question.
-Most of this is disassembly; what needs the game running goes to the maintainer.
+**Next step:** release 1.0.1, the seated mouse look fix (see "Releases"). No
+other work is planned.
 
 ## Releases
 
@@ -97,6 +63,9 @@ open, ask before branching.
 
 ## Ideas for later
 
+- Optional checks of the zoom factor in game, with `bTuningLog=1`: in third
+  person, unzoomed, it should read 1; after the console command
+  `SetCameraFOV 90 90` it should read 1 in first person too.
 - Check the Steam menu names in `docs/steam-input.md` against the Steam client.
   They come from Valve's 2023 beta notes and community guides.
 
