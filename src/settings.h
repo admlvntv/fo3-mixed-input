@@ -4,6 +4,7 @@
 
 struct Settings
 {
+    // A mouse count is one unit of movement as the mouse reports it.
     // Mouse counts are multiplied by these before they are added to the right
     // stick's look value. The game's fMouseSensitivity applies after that.
     float mouseScaleX = 1.0f;
