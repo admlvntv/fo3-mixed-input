@@ -22,7 +22,8 @@ relies on is documented and nothing is left as a magic value.
 
 The goal is an answer with evidence for each `Open` line in
 `notes/addresses.md`, starting with what the plugin's own code touches. One
-branch per group. Proposed next branch: heading and pitch.
+branch per group. Proposed next branch: seated mouse look, if the check in
+group 3 shows a difference, else stick scaling.
 
 1. **Zoom factor** ("Look turn scale"). Done: the current field of view divided
    by the `fDefaultWorldFOV` setting. Optional checks in game, with
@@ -35,10 +36,15 @@ branch per group. Proposed next branch: heading and pitch.
    only, and mouse movement ends the idle camera. Not explained: the stick
    does not turn the orbit camera in game, though by the code it should, slowly,
    at 60 frames per second. The plugin does not depend on it.
-3. **Heading and pitch** ("Look rotation apply", "Look heading read"). Confirm
-   the pitch field and the heading getter and setter, and the range the heading
-   wraps in. Some of this is already answered in "Look heading read" but still
-   listed as open in "Look rotation apply".
+3. **Heading and pitch** ("Look rotation apply", "Actor pitch and heading",
+   "Seated heading"). Done: the fields, getters and setters are confirmed, and
+   the heading wraps in [0, 2π). Found on the way: when the player sits in a
+   chair, the game turns a separate angle and does not apply the zoom factor to
+   it, but the look hook still cancels that factor. So seated, the mouse may turn
+   up to 1.36 times too far sideways with `bMouseIgnoreZoom=1`. To check in game:
+   sit down in first person and compare a sideways mouse movement with the same
+   one standing. The view stops 90° to each side. If it differs, the fix is to
+   skip the zoom correction for X while seated.
 4. **Stick scaling** ("Look input source switch"). The formula from the stick to
    the look value, including frame time.
 5. **Input code the plugin does not use.** The other callers of the XInput
