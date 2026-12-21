@@ -2,11 +2,11 @@
 
 #include "game.h"
 #include "log.h"
+#include "patch.h"
 #include "tuning_log.h"
 #include "zoom.h"
 
 #include <cstdint>
-#include <cstring>
 
 // The hook replaces the 7-byte cmp at game::kLookHookSite with a jmp to
 // LookHookStub and two nops. That cmp is the first instruction the stick and
@@ -145,36 +145,7 @@ bool InstallLookHook(const Settings& settings)
     g_scaleY = settings.mouseScaleY;
     g_ignoreZoom = settings.mouseIgnoreZoom;
 
-    auto* const site = reinterpret_cast<std::uint8_t*>(game::kLookHookSite);
     constexpr std::size_t kSize = sizeof(game::kLookHookOriginal);
-    if (std::memcmp(site, game::kLookHookOriginal, kSize) != 0)
-    {
-        log_file::Write("look hook: FAILED, unexpected bytes at 0x%08X: %02X %02X %02X %02X %02X %02X %02X",
-                        game::kLookHookSite, site[0], site[1], site[2], site[3], site[4], site[5],
-                        site[6]);
-        return false;
-    }
-
-    DWORD oldProtect = 0;
-    if (!VirtualProtect(site, kSize, PAGE_EXECUTE_READWRITE, &oldProtect))
-    {
-        log_file::Write("look hook: FAILED, VirtualProtect error %lu", GetLastError());
-        return false;
-    }
-
-    const auto stub = reinterpret_cast<std::uintptr_t>(&LookHookStub);
-    // A jmp rel32 is 5 bytes: the opcode 0xE9 and a 4-byte distance, counted from
-    // the end of the jmp. nops fill the other 2 of the 7 bytes.
-    const auto rel = static_cast<std::int32_t>(stub - (game::kLookHookSite + 5));
-    site[0] = 0xE9;  // jmp rel32
-    std::memcpy(site + 1, &rel, sizeof(rel));
-    site[5] = 0x90;  // nop
-    site[6] = 0x90;  // nop
-
-    VirtualProtect(site, kSize, oldProtect, &oldProtect);
-    FlushInstructionCache(GetCurrentProcess(), site, kSize);
-
-    log_file::Write("look hook: installed at 0x%08X, stub at 0x%08X", game::kLookHookSite,
-                    static_cast<unsigned>(stub));
-    return true;
+    return CheckBytes("look hook", game::kLookHookSite, game::kLookHookOriginal, kSize) &&
+           WriteJump("look hook", game::kLookHookSite, kSize, &LookHookStub);
 }
