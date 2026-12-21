@@ -23,6 +23,8 @@
 
 namespace
 {
+constexpr char kName[] = "look hook";
+
 float g_scaleX = 1.0f;
 float g_scaleY = 1.0f;
 bool g_ignoreZoom = true;
@@ -146,6 +148,6 @@ bool InstallLookHook(const Settings& settings)
     g_ignoreZoom = settings.mouseIgnoreZoom;
 
     constexpr std::size_t kSize = sizeof(game::kLookHookOriginal);
-    return CheckBytes("look hook", game::kLookHookSite, game::kLookHookOriginal, kSize) &&
-           WriteJump("look hook", game::kLookHookSite, kSize, &LookHookStub);
+    return CheckBytes(kName, game::kLookHookSite, game::kLookHookOriginal, kSize) &&
+           WriteJump(kName, game::kLookHookSite, kSize, &LookHookStub);
 }
