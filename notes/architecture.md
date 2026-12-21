@@ -51,4 +51,8 @@
 - Hold-to-orbit mode (flag `0x0107BA67`, while the view button is held) passes
   through the hook too, but the game drops its vertical look in gamepad mode.
   Left alone on purpose.
+- Mouse movement counts as input for the idle camera, which starts after 30
+  seconds without any: a gyro that is never quite still would keep it from
+  starting. Read from the code, not tested ("Auto vanity mode" in
+  `notes/addresses.md`).
 - Only exe 1.7.0.3 (runtime `0x01070030`). See `notes/decisions.md`.

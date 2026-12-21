@@ -22,15 +22,19 @@ relies on is documented and nothing is left as a magic value.
 
 The goal is an answer with evidence for each `Open` line in
 `notes/addresses.md`, starting with what the plugin's own code touches. One
-branch per group. Proposed next branch: the camera states.
+branch per group. Proposed next branch: heading and pitch.
 
 1. **Zoom factor** ("Look turn scale"). Done: the current field of view divided
    by the `fDefaultWorldFOV` setting. Optional checks in game, with
    `bTuningLog=1`: in third person, unzoomed, the zoom factor should read 1; after
    the console command `SetCameraFOV 90 90` it should read 1 in first person too.
-2. **Camera states** ("Look input source switch", "Look rotation apply", "Look
-   hook site", "Hold-to-orbit look flags"). What the cases of the look handler's
-   switch mean, what control 13 is, and when the second look branch runs.
+2. **Camera states** ("VATS mode", "Hold-to-orbit look flags", "Auto vanity
+   mode", "Control names"). Done: the switch is on the VATS mode, and the hook
+   runs only outside VATS; control 13 is Toggle POV; the second look branch is
+   the orbit camera. Optional checks in game: hold Toggle POV (left shoulder by
+   default) and move the mouse, which should turn the camera around the player
+   sideways only; and leave the controller alone for 30 seconds, to see whether
+   the idle camera still starts with the gyro on, and that mouse movement ends it.
 3. **Heading and pitch** ("Look rotation apply", "Look heading read"). Confirm
    the pitch field and the heading getter and setter, and the range the heading
    wraps in. Some of this is already answered in "Look heading read" but still
