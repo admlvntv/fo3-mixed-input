@@ -41,7 +41,7 @@ compared this exe's `.text` against a stock 1.7.0.3 one.
 
 ## Entry format
 
-Copy this block. Group entries under one `##` section per question.
+Copy this block. Group entries under one `##` section per topic.
 
 ```markdown
 ### <name>
@@ -54,6 +54,11 @@ Copy this block. Group entries under one `##` section per question.
 - Lead: <vendor file:line, if one pointed here>
 - Open: <what is still unknown>
 ```
+
+An entry can have more bullets where it needs them, such as what a value means or
+a runtime check. What a reader needs to use the value goes before `Status`, proof
+goes after it. When new findings change an entry, rewrite it; don't add them at
+the end.
 
 ## Index
 
@@ -1101,9 +1106,12 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 ### Look turn scale
 
 - Kind: address
-- Value: the turn passed to `0x00765400` (heading) is X × `fMouseSensitivity` (`0x0107BCE0`) × f, and the one passed to `0x007654D0` (pitch) is Y × `fMouseSensitivity` × f. Seated, X is not multiplied by f (see "Seated heading"). f is 1, unless the float at `0x0116DA00` is greater than the float at `[*0x0107A224 + 0xBC]`, in which case f is the second divided by the first. The heading turn is applied only when `ebp` vtable `+0x214` returns 0 (4 takes another path that writes `[ebp+0x640]`)
-- Status: verified (the arithmetic, and at runtime that the heading turn is in radians: a mouse count turns the heading by fMouseScaleX × fMouseSensitivity × f radians; what the two floats are: see "Field of view settings" and "SceneGraph current field of view"). The guess that f is 1 unless zoomed was wrong: unzoomed, f was 0.733333 in the 2026-12-20 test
-- Meaning: f is the field of view (FOV) last set on the world scene graph, divided by the `fDefaultWorldFOV` setting, and never more than 1
+- Value: the zoom factor f, and where the look code applies it. f is the field of view (FOV) last set on the world scene graph (the float at `[*0x0107A224 + 0xBC]`, "SceneGraph current field of view") divided by the `fDefaultWorldFOV` setting (the float at `0x0116DA00`, "Field of view settings"), and never more than 1. With `fMouseSensitivity` at `0x0107BCE0`, the turns in radians are:
+  - heading, passed to `0x00765400`: X × `fMouseSensitivity` × f. Only in sit state 0 (vtable `+0x214` of the player, in `ebp`). In state 4, seated, X takes another path, without f (see "Seated heading")
+  - pitch, passed to `0x007654D0`: Y × `fMouseSensitivity` × f
+- Why f is not 1 unzoomed: the first guess was that it is, but runtime check 1 read 0.733333. In first person the last FOV set in a frame is the one for the first-person model (arms and weapon), 55 in this install's `FALLOUT.INI`, and 55/75 = 0.733333. With no first-person model drawn it is the world's FOV, so f is 1 unzoomed. By the code that is the case in third person, which has not been measured
+- The FOV settings matter: f changes with `fDefaultWorldFOV` and `fDefault1stPersonFOV`, and with the `SetCameraFOV` console command, which writes both. The plugin reads both floats each frame, so with `bMouseIgnoreZoom=1` it cancels f whatever they are. With `bMouseIgnoreZoom=0`, dots per 360 change with these settings
+- Status: verified (the arithmetic by disassembly; the formula and the radians by the runtime checks below)
 - Found: 2026-12-20, objdump
 - Evidence:
   ```
@@ -1140,7 +1148,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77c62d  fmul   DWORD PTR [esp+0x24]       ; * f (0x20 + the push at 77c624)
   77c642  call   0x7654d0
   ```
-- Runtime check, 2026-12-20, with the tuning log (`bTuningLog=1`, `fMouseScaleX` 1, `fMouseSensitivity` 0.002). Full circles were turned with the right stick still: unzoomed, then scoped with the assault rifle, then with a scoped sniper rifle. "Computed" is 2π / (fMouseScaleX × fMouseSensitivity × f); "measured" is counts per 2π of change in the heading read through "Look heading read". Lines where f stayed the same during the turn:
+- Runtime check 1, 2026-12-20: the formula holds. With the tuning log on (`bTuningLog=1`, `fMouseScaleX` 1, `fMouseSensitivity` 0.002), full circles were turned with the right stick still: unzoomed, then scoped with the assault rifle, then with a scoped sniper rifle. "Computed" is 2π / (fMouseScaleX × fMouseSensitivity × f); "measured" is counts per 2π of change in the heading read through "Look heading read". Lines where f stayed the same during the turn:
   ```
   tuning: full turn: measured 4284.0 dots per 360 (4286 counts, 360.2 degrees); computed 4284.0 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.733333)
   tuning: full turn: measured 4284.0 dots per 360 (4568 counts, 383.9 degrees); computed 4284.0 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.733333)
@@ -1148,7 +1156,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   tuning: full turn: measured 9433.1 dots per 360 (9452 counts, 360.7 degrees); computed 9424.8 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.333333)
   ```
   Measured and computed agree within 0.1%, so the turn is in radians and the formula holds. f observed: 0.733333 unzoomed (all five unzoomed lines), 0.333333 with the sniper scope, about 0.508 at the end of one turn with the assault rifle scope (that turn's f changed during it, so its measured value is a mix). The last line of the run had f 1 at its end, while zooming in or out (not known which)
-- Second runtime check, 2026-12-20, same settings, with `bMouseIgnoreZoom=1`: the look hook divides the mouse counts by f, read at the hook the way above, before it adds them. If f is what the game multiplies the turn by in the same frame, every turn takes 2π / (fMouseScaleX × fMouseSensitivity) = 3141.6 counts whatever the zoom. Full circles were turned with no weapon, aiming a pistol, an assault rifle and a scoped sniper rifle; all 13 lines measured 3136.5 to 3144.6:
+- Runtime check 2, 2026-12-20: f read at the look hook is the f the game applies in that frame. Same settings, with `bMouseIgnoreZoom=1`: the look hook divides the mouse counts by f, read at the hook the way above, before it adds them. If f is what the game multiplies the turn by in the same frame, every turn takes 2π / (fMouseScaleX × fMouseSensitivity) = 3141.6 counts whatever the zoom. Full circles were turned with no weapon, aiming a pistol, an assault rifle and a scoped sniper rifle; all 13 lines measured 3136.5 to 3144.6:
   ```
   settings: fMouseScaleX=1 fMouseScaleY=1 bMouseIgnoreZoom=1 bTuningLog=1
   tuning: full turn: measured 3141.6 dots per 360 (3179 counts, 364.3 degrees); computed 3141.6 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.733333)
@@ -1157,8 +1165,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   tuning: full turn: measured 3136.5 dots per 360 (3143 counts, 360.7 degrees); computed 3141.6 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.333333)
   ```
   So the f read at the hook is the factor the game applies in that frame, also while it changes (the turns where it changed during the circle measured 3141.7 to 3144.6)
-- Why f is not 1 unzoomed: in first person the last FOV set in a frame is the one for the first-person model (arms and weapon), 55 in this install's `FALLOUT.INI`, and 55/75 = 0.733333. With no first-person model drawn it is the world's FOV, so f is 1 unzoomed. By the code that is the case in third person, which has not been measured
-- Check against the game data, 2026-12-20: the sight FOV of each weapon, read from `Fallout3.esm` (`WEAP` record, `DNAM` + 28), against the f logged in game. Aiming with the first-person model drawn gives sight / 75 × 55 / 75 ("Player field of view"); with it hidden, sight / 75:
+- Check against the game data, 2026-12-20: f matches the weapons' sight FOV. This compares the sight FOV of each weapon, read from `Fallout3.esm` (`WEAP` record, `DNAM` + 28), against the f logged in game. Aiming with the first-person model drawn gives sight / 75 × 55 / 75 ("Player field of view"); with it hidden, sight / 75:
   ```
   f logged   data                               predicted
   0.733333   no weapon                          55 / 75           = 0.733333
@@ -1167,7 +1174,6 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   0.333333   WeapSniperRifle, sight 25, scope   25 / 75           = 0.333333
   ```
   Which weapon gave 0.488889 was not written down; in `Fallout3.esm` only `WeapDartGun` has 50. That the scope hides the first-person model is inferred from the sniper rifle's value (with the model drawn it would be 0.244444)
-- The FOV settings matter: f changes with `fDefaultWorldFOV` and `fDefault1stPersonFOV`, and with the `SetCameraFOV` console command, which writes both. The plugin reads both floats each frame, so with `bMouseIgnoreZoom=1` it cancels f whatever they are. With `bMouseIgnoreZoom=0`, dots per 360 change with these settings
 - Open: nothing the plugin needs. Not measured in game: f in third person, and f with other FOV settings
 
 ### Field of view settings
