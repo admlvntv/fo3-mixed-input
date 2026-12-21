@@ -22,8 +22,7 @@ relies on is documented and nothing is left as a magic value.
 
 The goal is an answer with evidence for each `Open` line in
 `notes/addresses.md`, starting with what the plugin's own code touches. One
-branch per group. Proposed next branch: seated mouse look, if the check in
-group 3 shows a difference, else stick scaling.
+branch per group. Proposed next branch: stick scaling.
 
 1. **Zoom factor** ("Look turn scale"). Done: the current field of view divided
    by the `fDefaultWorldFOV` setting. Optional checks in game, with
@@ -40,11 +39,9 @@ group 3 shows a difference, else stick scaling.
    "Seated heading"). Done: the fields, getters and setters are confirmed, and
    the heading wraps in [0, 2π). Found on the way: when the player sits in a
    chair, the game turns a separate angle and does not apply the zoom factor to
-   it, but the look hook still cancels that factor. So seated, the mouse may turn
-   up to 1.36 times too far sideways with `bMouseIgnoreZoom=1`. To check in game:
-   sit down in first person and compare a sideways mouse movement with the same
-   one standing. The view stops 90° to each side. If it differs, the fix is to
-   skip the zoom correction for X while seated.
+   it, but the look hook still cancelled that factor, so the mouse turned too far
+   sideways (seen in game). The hook now skips the correction for X while seated.
+   Still to check in game: that seated and standing now turn the same.
 4. **Stick scaling** ("Look input source switch"). The formula from the stick to
    the look value, including frame time.
 5. **Input code the plugin does not use.** The other callers of the XInput
@@ -89,6 +86,8 @@ open, ask before branching.
 6. With `bTuningLog=1`, right stick still: turn full circles with no weapon and
    aiming several weapons. Every `tuning: full turn` line should measure the
    same dots per 360 as the computed one.
+7. With `bMouseIgnoreZoom=1`, sit in a chair in first person: a sideways mouse
+   movement should turn the view as far as the same one does standing.
 
 ## Ideas for later
 
