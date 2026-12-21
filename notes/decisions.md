@@ -75,3 +75,19 @@ Everything the plugin relies on has an entry with evidence in
 callers of the XInput imports, the mouse axis getter, `IsGamepadMode` and the
 input poll, the joystick fields, and the INI name of the 360 Controller option.
 Their `Open` lines stay as they are.
+
+## Mouse on the Pip-Boy map (2026-12-21)
+
+Optional and off by default, so menus stay controller-driven unless the player
+asks for more.
+
+- The map follows the mouse with no button held. That suits gyro and trackpads,
+  needs no cursor, and leaves the left button for fast travel. The crosshair in
+  the middle of the map picks the target, as with the stick.
+- It moves the way a mouse drag does in keyboard mode, not the way the stick does.
+  A negative `fMapMouseScale` turns that around.
+- The clicks reuse the game's own calls for A and for the right mouse button, so
+  its checks and questions stay in place. Those questions are answered with the
+  gamepad: no other menu takes the mouse.
+- A mouse cursor for all menus was left out. It may be possible ("Cursor active
+  byte" in `addresses.md`) but touches far more of the game.

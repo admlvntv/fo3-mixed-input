@@ -3,14 +3,15 @@
 Where the work stands, so any session on any machine can pick up from here.
 Update this file at the end of every branch, in that branch's PR.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-21.
 
 ## Where it stands
 
 The camera part is finished, tested in game, and released as 1.0.1.
 
-In progress, on branch `map-mouse`: optional mouse control of the Pip-Boy map
-in gamepad mode, off by default.
+On branch `map-mouse`: optional mouse control of the Pip-Boy map in gamepad
+mode (`bMapMouse`), off by default. Written and built, **not tested in game yet**;
+steps 8 to 12 below test it.
 
 - Moving the mouse moves the map, with no button held. Left click fast travels
   and right click sets the marker, on whatever is under the map's crosshair.
@@ -62,6 +63,17 @@ a tag `v<version>` on `main`; `release.yml` builds and publishes the zip.
    same dots per 360 as the computed one.
 7. With `bMouseIgnoreZoom=1`, sit in a chair in first person: a sideways mouse
    movement should turn the view as far as the same one does standing.
+8. Add `[Map]` and `bMapMouse=1` to the INI in the game folder. The log should
+   have two `map hook, ...: installed` lines.
+9. On the world map and the local map: moving the mouse drags the map, and it stops
+   at the edges. Zoomed in and out too.
+10. Left click on a discovered place asks to fast travel; right click asks to set
+    the marker. While the question is open the mouse does nothing.
+11. The gamepad still works: left stick up and down zooms, right stick moves the
+    map, A fast travels, X sets the marker. A and X
+    must also work while the mouse or gyro is moving.
+12. The quest, notes and radio tabs don't react to the mouse. With `bMapMouse=0`
+    the map doesn't either.
 
 ## Ideas for later
 
