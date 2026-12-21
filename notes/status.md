@@ -10,6 +10,10 @@ Last updated: 2026-12-20.
 The plugin is finished: feature-complete, tested in game, and released as 1.0.1.
 No other work is planned.
 
+`notes/learning-path.md` is a guided walkthrough for learning how it works in
+Ghidra. Its addresses come from `notes/addresses.md`; it has not been walked
+through in Ghidra by anyone yet, so expect small corrections.
+
 ## Releasing
 
 Raise both version constants in `src/main.cpp` in a PR. After it is merged, push
