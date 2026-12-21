@@ -18,7 +18,8 @@ struct Settings
     // marker (right click) in gamepad mode.
     bool mapMouse = false;
 
-    // How far the map moves per mouse count. Negative: the other way.
+    // How far the view moves over the map per mouse count. Negative: drags the
+    // map instead.
     float mapMouseScale = 1.0f;
 
     // Writes the dots per 360 the camera turns at, worked out and measured, to

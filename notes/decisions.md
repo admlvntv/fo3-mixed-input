@@ -81,11 +81,12 @@ Their `Open` lines stay as they are.
 Optional and off by default, so menus stay controller-driven unless the player
 asks for more.
 
-- The map follows the mouse with no button held. That suits gyro and trackpads,
+- Moving the mouse moves the view, with no button held. That suits gyro and trackpads,
   needs no cursor, and leaves the left button for fast travel. The crosshair in
   the middle of the map picks the target, as with the stick.
-- It moves the way a mouse drag does in keyboard mode, not the way the stick does.
-  A negative `fMapMouseScale` turns that around.
+- The view moves the way the mouse does, like the right stick. The first version
+  dragged the map instead, as the mouse does in keyboard mode, and that felt
+  inverted in game. A negative `fMapMouseScale` brings it back.
 - The clicks reuse the game's own calls for A and for the right mouse button, so
   its checks and questions stay in place. Those questions are answered with the
   gamepad: no other menu takes the mouse.

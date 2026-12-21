@@ -1486,9 +1486,9 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
 
 - Kind: address
 - Value: `0x0065FC21` (6 bytes, `8B 4E 70 8D 41 E4`, continue at `0x0065FC27`, or at `0x0065FE29` to skip the pan) and `0x0065FD00` (5 bytes, `C6 44 24 13 01`, continue at `0x0065FD05`)
-- Status: verified (bytes, stack and registers); unverified (in game)
-- Found: 2026-12-21, objdump, `pefile`
-- Evidence: the code is quoted in "Map stick pan". No jump in `.text` lands inside either range; `0x0065FC21` itself is the target of `65fc19: jne`.
+- Status: verified
+- Found: 2026-12-21, objdump, `pefile`, runtime log
+- Evidence: confirmed in game on 2026-12-21: the log has `map hook, result: installed at 0x0065FD00`, `map hook, pan: installed at 0x0065FC21` and `map hook: first mouse move: mouse (1, 0), total (-1638, 0)`; the map moved, and both clicks and the gamepad worked. The code is quoted in "Map stick pan". No jump in `.text` lands inside either range; `0x0065FC21` itself is the target of `65fc19: jne`.
   The function does `sub esp,0x10` and pushes `esi`, `ebp`, `edi` and `ebx`, so at both sites the arguments are at `[esp+0x24]` (code) and `[esp+0x28]`. `65fe29: pop ebx` followed by `65fe2a: mov ecx,[esp+0x20]` reads the same code. `esi` is the menu.
   The x87 stack is empty at the first site: the last use, `65fc10: fcomp`, pops the one value `65fbf9: fstp st(1)` left. `eax`, `ecx` and `edx` are not read before they are written. At the second site `ecx` is live (`this` of the next call).
   The return byte is what makes A work or not. The dispatcher calls the handler with -1 first and skips all buttons for that frame if it returns true (see "Menu gamepad dispatch"), so the second site keeps mouse movement from setting it

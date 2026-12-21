@@ -96,12 +96,11 @@ int __cdecl OnMapPan(void* menu, std::int32_t* x, std::int32_t* y, int code)
     if (mouseX == 0 && mouseY == 0)
         return 0;
 
-    // The map follows the mouse, as if dragged. The stick moves the view
-    // instead: right on the stick moves the map left, and up, which is positive,
-    // moves it down. Mouse Y is positive downward.
+    // The view follows the mouse, as it does the stick. Stick Y is positive
+    // upward and mouse Y downward, so Y changes sign.
     g_mouseMoved = true;
-    *x = AddCounts(*x, -static_cast<float>(mouseX));
-    *y = AddCounts(*y, static_cast<float>(mouseY));
+    *x = AddCounts(*x, static_cast<float>(mouseX));
+    *y = AddCounts(*y, -static_cast<float>(mouseY));
 
     if (!g_loggedFirstMove)
     {

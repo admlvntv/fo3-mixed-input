@@ -10,8 +10,9 @@ Last updated: 2026-12-21.
 The camera part is finished, tested in game, and released as 1.0.1.
 
 On branch `map-mouse`: optional mouse control of the Pip-Boy map in gamepad
-mode (`bMapMouse`), off by default. Written and built, **not tested in game yet**;
-steps 8 to 12 below test it.
+mode (`bMapMouse`), off by default. Tested in game on 2026-12-21: everything
+worked, but the direction felt inverted. That is now flipped; **the new direction is
+not tested yet** (step 9 below).
 
 - Moving the mouse moves the map, with no button held. Left click fast travels
   and right click sets the marker, on whatever is under the map's crosshair.
@@ -65,7 +66,7 @@ a tag `v<version>` on `main`; `release.yml` builds and publishes the zip.
    movement should turn the view as far as the same one does standing.
 8. Add `[Map]` and `bMapMouse=1` to the INI in the game folder. The log should
    have two `map hook, ...: installed` lines.
-9. On the world map and the local map: moving the mouse drags the map, and it stops
+9. On the world map and the local map: the view moves the way the mouse does, and stops
    at the edges. Zoomed in and out too.
 10. Left click on a discovered place asks to fast travel; right click asks to set
     the marker. While the question is open the mouse does nothing.
