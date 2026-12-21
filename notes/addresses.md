@@ -1400,7 +1400,7 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
 
 - Kind: signature
 - Value: `0x0065FAB0`, `bool __thiscall MapMenu::HandleInput(int code, float)` (name ours), slot `+0x38` of `MapMenu`'s vtable `0x00E06F44`. `code` is -1 for the once-a-frame call, 0 for no button, 9 for A. Returns true when it used the input
-- Status: verified (address, arguments, what code 9 does); unverified (that 9 is the A button: read from the layout, where the travel button on the world map is `&xbuttona;`)
+- Status: verified
 - Found: 2026-12-21, objdump, `pefile`
 - Evidence: it returns at once unless the map is the active menu (`0x3FF` is `kMenuType_Map`), so a message box on top blocks it. It then reads the sticks only in gamepad mode:
   ```
@@ -1426,7 +1426,18 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   65fee3  mov    ecx,esi
   65fee5  call   edx
   ```
-  Both returns are `ret 0x8`, so two stack arguments. The jump goes through the byte table at `0x0065FFAC`, indexed by `code - 3`: entry 6 (code 9) is 1, and entry 1 of `0x0065FF94` is `0x0065FE94`
+  Both returns are `ret 0x8`, so two stack arguments. The jump goes through the byte table at `0x0065FFAC`, indexed by `code - 3`: entry 6 (code 9) is 1, and entry 1 of `0x0065FF94` is `0x0065FE94`.
+  Code 9 is the A button. The button reader `0x00622A80` tests the pad's button word `0x01075B14` for `0x1000`, which is `XINPUT_GAMEPAD_A` in `Xinput.h`, and stores 9 (B, `0x2000`, stores `0xA` the same way):
+  ```
+  622ace  mov    esi,0x1000
+  622af8  test   esi,ecx                    ; ecx = [0x1075b14]
+  622afa  je     0x622b08
+  622afc  test   DWORD PTR ds:0x1075b04,esi ; last frame
+  622b02  je     0x623394                   ; newly pressed
+  ...
+  6233a1  mov    DWORD PTR [esp+0x14],0x9
+  ```
+  `0x01075B14` is `wButtons`, 4 bytes into the `XINPUT_STATE` that `XInputGetState` fills at `0x01075B10` (`62766e: push 0x1075b10`, `627691: call 0x7f3746`); `0x01075B04` is the copy from the frame before
 - Lead: `vendor/fose/src/fose/fose/GameMenus.h` (`Unk_0E`, slot `+0x38`; `kMenuType_Map`)
 - Open: nothing the plugin needs
 
@@ -1480,7 +1491,14 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   65fd05  call   0x65e6e0                   ; marker under the crosshair
   ```
   A full stick therefore moves the map 20 units a frame. In the layout both maps add `dragdeltax`/`dragdeltay` to their position each time and clamp it at the edges. The mouse drag of keyboard mode writes the same two traits (`62869d: push 0xfee`, `6286be: push 0xfef`). Tabs `0x1E` and `0x1F` go to `0x0065FD0F`, which scrolls a list with `edi`
-- Open: that `0xFEE`/`0xFEF` are `dragdeltax`/`dragdeltay` follows from the drag code and the layout; the trait name table was not read
+  The trait names are registered with these numbers at startup; the strings at `0x00EA9A5C` and `0x00EA9A50` are "dragdeltax" and "dragdeltay":
+  ```
+  bec66d  push   0xfee
+  bec672  push   0xea9a5c
+  bec681  push   0xfef
+  bec686  push   0xea9a50
+  ```
+- Open: nothing
 
 ### Map hook sites
 
@@ -1488,7 +1506,7 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
 - Value: `0x0065FC21` (6 bytes, `8B 4E 70 8D 41 E4`, continue at `0x0065FC27`, or at `0x0065FE29` to skip the pan) and `0x0065FD00` (5 bytes, `C6 44 24 13 01`, continue at `0x0065FD05`)
 - Status: verified
 - Found: 2026-12-21, objdump, `pefile`, runtime log
-- Evidence: confirmed in game on 2026-12-21: the log has `map hook, result: installed at 0x0065FD00`, `map hook, pan: installed at 0x0065FC21` and `map hook: first mouse move: mouse (1, 0), total (-1638, 0)`; the map moved, and both clicks and the gamepad worked. The code is quoted in "Map stick pan". No jump in `.text` lands inside either range; `0x0065FC21` itself is the target of `65fc19: jne`.
+- Evidence: confirmed in game on 2026-12-21: the log has `map hook, result: installed at 0x0065FD00`, `map hook, pan: installed at 0x0065FC21` and `map hook: first mouse move: mouse (1, 0), total (-1638, 0)`; the map moved, and both clicks and the gamepad worked. The code is quoted in "Map stick pan". No jump in `.text` lands inside either range, and no 4-byte value in the exe points inside one, so no jump table does either; `0x0065FC21` itself is the target of `65fc19: jne`.
   The function does `sub esp,0x10` and pushes `esi`, `ebp`, `edi` and `ebx`, so at both sites the arguments are at `[esp+0x24]` (code) and `[esp+0x28]`. `65fe29: pop ebx` followed by `65fe2a: mov ecx,[esp+0x20]` reads the same code. `esi` is the menu.
   The x87 stack is empty at the first site: the last use, `65fc10: fcomp`, pops the one value `65fbf9: fstp st(1)` left. `eax`, `ecx` and `edx` are not read before they are written. At the second site `ecx` is live (`this` of the next call).
   The return byte is what makes A work or not. The dispatcher calls the handler with -1 first and skips all buttons for that frame if it returns true (see "Menu gamepad dispatch"), so the second site keeps mouse movement from setting it
