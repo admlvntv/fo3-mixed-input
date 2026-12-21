@@ -719,8 +719,8 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   - `0x0107BA67`: control 13, "Toggle POV", is held (see "Control names")
   - `0x0107BA64`: the orbit camera started by itself (see "Auto vanity mode")
 
-  Pressing Toggle POV switches to third person and turns the orbit camera on at once. Letting go turns it off. If that was before `fVanityModeDelay` (`0x00F5E970`, 0.25 s) it was a tap, and the view switches. While the button is held in gamepad mode, the look code uses one stick axis at a time. Y goes to the wheel slot `[esp+0x1c]`, which changes the camera distance `0x0107BDBC`, and it wins whenever it is outside the dead zone: it is compared with X / 5, which is at most 6553, below the dead zone of 8689. X / 5 is left to turn the orbit camera, but at full stick that is `fXenonMinLookSpeed` × `fXenonHorizLookSpeed` × frame time = 0.05 × 1500 × frame time, cut to a whole number: 0 above 75 frames per second, so the stick then does not turn the orbit camera at all. The hook adds the mouse after that step, so the mouse is not affected. That leaves no stick input for up and down, and the orbit code drops Y in gamepad mode (see "Look rotation apply"), the plugin's mouse Y included. So with the plugin the mouse turns the orbit camera sideways only
-- Status: verified (the writes, the settings, the control, and where stick and mouse go; in game, that the mouse turns the orbit camera sideways only and the stick's Y changes the distance); unverified (that the frame rate is why the stick's X did nothing in game, and that the view is third person during the hold: `+0x5AA`, which `0x00775430(0)` sets to 1, is a sibling of `+0x5A8`, FOSE's `bThirdPerson`)
+  Pressing Toggle POV switches to third person and turns the orbit camera on at once. Letting go turns it off. If that was before `fVanityModeDelay` (`0x00F5E970`, 0.25 s) it was a tap, and the view switches. While the button is held in gamepad mode, the look code uses one stick axis at a time. Y goes to the wheel slot `[esp+0x1c]`, which changes the camera distance `0x0107BDBC`, and it wins whenever it is outside the dead zone: it is compared with X / 5, which is at most 6553, below the dead zone of 8689. X / 5 is left to turn the orbit camera, but at full stick that is `fXenonMinLookSpeed` × `fXenonHorizLookSpeed` × frame time = 0.05 × 1500 × frame time, cut to a whole number: 0 above 75 frames per second, 1 at 60, which turns the camera 0.5 degrees per frame. The hook adds the mouse after that step, so the mouse is not affected. That leaves no stick input for up and down, and the orbit code drops Y in gamepad mode (see "Look rotation apply"), the plugin's mouse Y included. So with the plugin the mouse turns the orbit camera sideways only
+- Status: verified (the writes, the settings, the control, and where stick and mouse go; in game, that the mouse turns the orbit camera sideways only and the stick's Y changes the distance); unverified (that the view is third person during the hold: `+0x5AA`, which `0x00775430(0)` sets to 1, is a sibling of `+0x5A8`, FOSE's `bThirdPerson`)
 - Found: 2026-12-20, objdump, `pefile` (setting names)
 - Evidence: in `0x00788350`, the player's per-frame update (slot `+0x2F8` of `PlayerCharacter`'s vtable `0x00E18114`; it calls the look handler at `0x007889D3`, before this code):
   ```
@@ -785,7 +785,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77dcd6  fadd   DWORD PTR ds:0x107ba14
   ```
   Settings, with `pefile` (vtable, value, name): `0x00F5E970` 0.25 "fVanityModeDelay", `0x00F5E9D0` 30.0 "fVanityModeXMult", `0x00F5E9DC` 10.0 "fVanityModeYMult". Other writes: `76cc37` and `76cc68`, in `0x0076CC20`, which clears all three flags
-- Open: nothing the plugin needs. In game on 2026-12-20, the maintainer held Toggle POV: the mouse circled the camera left and right and did nothing up and down; the stick's up and down zoomed, and its left and right did nothing. To confirm the reason: with the game capped at 60 frames per second, the stick should circle slowly, about 30 degrees per second
+- Open: nothing the plugin needs. In game on 2026-12-20, the maintainer held Toggle POV: the mouse circled the camera left and right and did nothing up and down; the stick's up and down zoomed, and its left and right did nothing. That last part is unexplained: the game was locked at 60 frames per second, where the stick should circle at about 30 degrees per second. Running `0x0077BFF7`-`0x0077C276` and `0x0077C45E`-`0x0077C490` in an emulator (Unicorn) gives the same: full X turns 0.5 degrees per frame at 60 and 0 at 80, and X with Y at 9000, past the dead zone, turns 0. Not measured: the frame time and the stick values the game has at that moment
 
 ### Auto vanity mode
 
@@ -824,7 +824,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   78aaef  mov    BYTE PTR ds:0x107ba5b,0x1
   ```
   Setting initialiser: `cf93c2: push 0xe18fa8` ("bDisableAutoVanityMode:General"), `cf93c7: mov ecx,0x107bc60`
-- Open: a gyro that is never quite still would keep this mode from starting. Follows from the code, not separately reported from the game
+- Open: a gyro that is never quite still would keep this mode from starting. In game on 2026-12-20 the mode still started with the gyro always on and the controller lying on a desk; holding it in the hand was not reported
 
 ### Control names
 
