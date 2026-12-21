@@ -485,7 +485,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 ### Look input source switch
 
 - Kind: address
-- Value: `0x0077BFE8`, in the function at `0x0077B3A0` (name ours: the player look handler; `__thiscall`, `ret 0x10`, `this` kept in `ebp`; callers `0x00695B88`, `0x007868B3`, `0x007889D3`). The function switches on the dword `0x0108D0A0`; case 0 (`0x0077BFB8`) is the look code. There it calls `IsGamepadMode` and takes either the right stick or the mouse, never both:
+- Value: `0x0077BFE8`, in the function at `0x0077B3A0` (name ours: the player look handler; `__thiscall`, `ret 0x10`, `this` kept in `ebp`; callers `0x00695B88`, `0x007868B3`, `0x007889D3`). The function switches on the dword `0x0108D0A0`, the VATS mode (see "VATS mode"); case 0 (`0x0077BFB8`), no VATS, is the look code for first and third person alike. There it calls `IsGamepadMode` and takes either the right stick or the mouse, never both:
   - gamepad mode: right stick via `0x00BE7EE0` (axis 9 `sThumbRX`, axis 10 `sThumbRY`), scaled by `iXenonHorizLookAccel`, `iXenonVertLookAccel`, `fXenonHorizLookSpeed`, `fXenonVertLookSpeed`, `fXenonMinLookSpeed`
   - otherwise: `GetMouseAxis` 1, 2, 3 at `0x0077C24D`, `0x0077C25C`, `0x0077C269`, raw counts
 - Status: verified
@@ -538,12 +538,76 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   Stick getter jump table at `0x00BE7F78` (read with `pefile`): `be7f01 be7f06 be7f0c be7f12 be7f18 be7f1e be7f24 be7f37 be7f4a be7f5d` for axes 1–10. Axis 9 → `be7f53: movsx eax,WORD PTR ds:0x11795ac`, axis 10 → `be7f66: movsx eax,WORD PTR ds:0x11795ae`; `0x011795A0` is the `XINPUT_STATE`, so `+0xC` and `+0xE` are `Gamepad.sThumbRX`/`sThumbRY` (`Xinput.h:194-209`). Both return 0 unless `0x011795C0` is set.
   Look-switch table at `0x0077C670`: `['0x77bfb8', '0x77b55e', '0x77b55e', '0x77b55e', '0x77b3c8']`.
   Settings (initialiser: name string, `Setting` object): `cf8fa2 push 0xe18d00 "bInvertYValues:Controls"`, `mov ecx,0x107bccc`; `cf8e5a push 0xe18c20 "fMouseSensitivity:Controls"`, `mov ecx,0x107bcdc`; `cf92d2 push 0xe18f24 "iXenonHorizLookAccel:Controls"`, `mov ecx,0x107bd00`; `cf92f2 push 0xe18f44 "iXenonVertLookAccel:Controls"`, `mov ecx,0x107bb24`; `cf924a push 0xe18ec8 "fXenonMinLookSpeed:Controls"`, `mov ecx,0x107bab8`; `cf927a push 0xe18ee4 "fXenonHorizLookSpeed:Controls"`, `mov ecx,0x107bbac`; `cf92aa push 0xe18f04 "fXenonVertLookSpeed:Controls"`, `mov ecx,0x107bb3c`. The look code reads each value at object `+0x4`
-- Open: what case 0 of `0x0108D0A0` and the other cases mean (first person, third person, other camera states) is not checked. The `0x0107BA67` branch at `0x0077BFF7` reads one stick axis at a time and is not followed. The exact stick scaling (frame time is `[esp+0x7c]`, a stack argument) is not worked out
+- Open: the exact stick scaling (frame time is `[esp+0x7c]`, a stack argument) is not worked out
+
+### VATS mode
+
+- Kind: address
+- Value: `0x0108D0A0`, a dword: field `+0x8` of the static object at `0x0108D098` (the VATS object, name ours). Set by `0x007CFB90` (`__thiscall`, the new mode as its one stack argument). 0 is no VATS, the only mode in which the look handler reads the stick or the mouse, so the look hook does not run in VATS. 1 to 3 share one case, which works on the target in `0x0108D014`; 4 works on the first entry of the object's list
+- Status: verified (the field, its setter, the case table, and that the Vats control sets modes 1 and 2); unverified (the names of the modes: 1 target selection, 2 and 3 limb selection or zoom, 4 playback. They are from xNVSE's `VATSCameraData::Mode` in `GameAPI.h`, for New Vegas)
+- Found: 2026-12-20, objdump, `pefile` (tables, vtables by RTTI name)
+- Evidence: the look handler and its table at `0x0077C670`:
+  ```
+  77b3a3  mov    eax,ds:0x108d0a0
+  77b3ac  cmp    eax,0x4
+  77b3bb  ja     0x77c660                   ; return
+  77b3c1  jmp    DWORD PTR [eax*4+0x77c670] ; 77bfb8 77b55e 77b55e 77b55e 77b3c8
+  ```
+  The object is constructed at `cfc710: mov ecx,0x108d098`, `cfc715: call 0x7cf2a0`, with mode 0 (`7cf2da: mov DWORD PTR [esi+0x8],edi`, `edi` = 0). The setter:
+  ```
+  7cfbb6  mov    esi,ecx
+  7cfbb8  mov    edi,DWORD PTR [esp+0x28]   ; new mode
+  7cfbbe  cmp    edi,DWORD PTR [esi+0x8]
+  7cfbc1  je     0x7cfeae                   ; no change
+  ...
+  7cfe20  mov    DWORD PTR [esi+0x8],edi
+  ```
+  `VATSMenu`'s vtable is `0x00E048D4`; its slot `+0x2C` is `0x006954A0`, which holds this code. Control 16 (`0x10`) is "Vats" (see "Control names"):
+  ```
+  695b02  push   0x1
+  695b04  push   0x10
+  695b08  call   0xbe97a0                   ; control 16
+  ...
+  695b32  push   0x1                        ; mode 1
+  695b34  mov    ecx,0x108d098
+  695b39  call   0x7cfb90
+  ...                                       ; control 16 up, mode was 1:
+  695b5f  push   0x2                        ; mode 2
+  695b66  call   0x7cfb90
+  ```
+  Case 1-3: `77b568: mov esi,DWORD PTR ds:0x108d014`. Case 4: `77b3c8: mov ecx,0x108d098`, `77b3cd: call 0x7cf350` (returns the first list entry). Mode 4 is set at `0x0068DDFC`
+- Open: nothing the plugin needs
+
+### Look code skip flags
+
+- Kind: struct offset
+- Value: `+0x6E4` to `+0x6E7` of the player, 4 bytes. When any is set, case 0 returns before it reads the stick or the mouse
+- Status: verified (the check); unverified (what each flag stands for)
+- Found: 2026-12-20, objdump
+- Evidence:
+  ```
+  77bfb8  call   0x76b7c0
+  77bfbd  test   al,al
+  77bfbf  jne    0x77c660                   ; return
+  ...
+  76b7c0  cmp    BYTE PTR [ecx+0x6e5],0x0
+  76b7c7  jne    0x76b7e7
+  76b7c9  cmp    BYTE PTR [ecx+0x6e4],0x0
+  76b7d0  jne    0x76b7e7
+  76b7d2  cmp    BYTE PTR [ecx+0x6e6],0x0
+  76b7d9  jne    0x76b7e7
+  76b7db  cmp    BYTE PTR [ecx+0x6e7],0x0
+  76b7e2  jne    0x76b7e7
+  76b7e4  xor    eax,eax
+  76b7e6  ret
+  76b7e7  mov    eax,0x1
+  ```
+- Open: what sets them. Not needed by the plugin: the mouse is blocked exactly when the stick is
 
 ### Look rotation apply
 
 - Kind: address
-- Value: after the switch, X (`[esp+0x18]`) and Y (`[esp+0x14]`) are multiplied by `fMouseSensitivity` (`0x0107BCE0`) and passed to `0x00765400` (X) and `0x007654D0` (Y) on `this`. In a second branch (`0x0107BA5B` or `0x0107BA67` set, and `[ebp+0x60]` vtable `+0x608` returns 0) they go to `0x0107BDC0`/`0x0107BDB8` instead, and there the gamepad check is repeated: in gamepad mode Y is dropped
+- Value: after the switch, X (`[esp+0x18]`) and Y (`[esp+0x14]`) are multiplied by `fMouseSensitivity` (`0x0107BCE0`) and passed to `0x00765400` (X) and `0x007654D0` (Y) on `this`. The second branch is the orbit camera (see "Hold-to-orbit look flags"): with `0x0107BA5B` or `0x0107BA67` set, and the player's fade state 0 (see "Actor fade state"), they are added to the orbit angles `0x0107BDC0` (X) and `0x0107BDB8` (Y) instead, and the player does not turn. X is multiplied by `fVanityModeXMult` (30), Y by `fVanityModeYMult` (10), and both by the frame time and π/180; `fMouseSensitivity` is not used. There the gamepad check is repeated: in gamepad mode Y is dropped
 - Status: verified (the data flow); unverified (what `0x00765400` and `0x007654D0` turn)
 - Found: 2026-12-20, objdump
 - Evidence:
@@ -557,11 +621,16 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77c45c  jne    0x77c4bb
   77c45e  cmp    BYTE PTR ds:0x1075b28,al   ; pad connected
   77c464  fild   DWORD PTR [esp+0x18]       ; X
+  77c468  fld    QWORD PTR ds:0xdc2df0      ; pi/180
+  77c470  fld    DWORD PTR ds:0xf5e9d4      ; fVanityModeXMult
+  77c478  fld    DWORD PTR [esp+0x7c]       ; frame time
+  77c480  fld    DWORD PTR ds:0x107bdc0
   77c48a  fstp   DWORD PTR ds:0x107bdc0
   77c490  je     0x77c49e
   77c492  cmp    BYTE PTR ds:0x1075cac,al   ; 360 Controller off
   77c498  je     0x77c649                   ; gamepad mode: skip Y
   77c49e  fimul  DWORD PTR [esp+0x14]       ; Y
+  77c4a2  fmul   DWORD PTR ds:0xf5e9e0      ; fVanityModeYMult
   77c4b0  fstp   DWORD PTR ds:0x107bdb8
   ...
   77c4ce  fild   DWORD PTR [esp+0x18]       ; X
@@ -572,7 +641,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77c642  call   0x7654d0
   ```
   `0x007654D0` adds its argument to `[this+0x20]` and calls `0x00765440`: `7654d0: fld DWORD PTR [ecx+0x20]`, `7654d4: fadd DWORD PTR [esp+0x8]`, `7654e3: call 0x765440`. `0x00765400` gets a value from `this` vtable `+0x2BC`, adds its argument, and passes it to vtable `+0x2C4`
-- Open: whether `[this+0x20]` is pitch and vtable `+0x2BC`/`+0x2C4` get and set heading (they would be, if `this` is the player's `Actor`). Which camera state the second branch is (third person or VATS look?). Neither is checked at runtime
+- Open: whether `[this+0x20]` is pitch and vtable `+0x2BC`/`+0x2C4` get and set heading (they would be, if `this` is the player's `Actor`). Not checked at runtime
 
 ### Look hook site
 
@@ -594,7 +663,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   - stick, `0x0107BA67` set: `77c05f`–`77c066` sets `edi` and `[esp+0x18]`, or `77c087`/`77c089` zeroes both; `[esp+0x14]` is still 0 from `77bfe0`, and `77c272` loads it into `esi`
   - mouse: `77c252 mov edi,eax` / `77c258 mov [esp+0x1c],edi` after one push (= `[esp+0x18]`); `77c272 mov esi,[esp+0x14]`
   Uses after the site: `77c4bb: test edi,edi`, `77c4ce: fild [esp+0x18]`, `77c61c: test esi,esi`, `77c620: fild [esp+0x14]`, `77c64d: test edi,edi`, `77c651: test esi,esi`
-- Open: in the `0x0107BA67` branch the right stick's Y goes to `[esp+0x1c]` (`77c03d: mov [esp+0x24],eax` after two pushes), the slot the mouse path fills with the wheel, and `esi` stays 0, so a hook here adds mouse X and Y in that branch too. What `0x0107BA67` means (third person?) is still not checked. Confirmed in game on 2026-12-20: the plugin log has `look hook: installed at 0x0077C276, stub at 0x79AA1F70` (so the 7 bytes matched before patching) and `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`. In game, mouse and stick together turn the camera in first person, menus work, and invert-Y flips both
+- Open: in the `0x0107BA67` branch the right stick's Y goes to `[esp+0x1c]` (`77c03d: mov [esp+0x24],eax` after two pushes), the slot the mouse path fills with the wheel, and `esi` stays 0, so a hook here adds mouse X and Y in that branch too. `0x0107BA67` means the view button is held (see "Hold-to-orbit look flags"). Confirmed in game on 2026-12-20: the plugin log has `look hook: installed at 0x0077C276, stub at 0x79AA1F70` (so the 7 bytes matched before patching) and `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`. In game, mouse and stick together turn the camera in first person, menus work, and invert-Y flips both
 
 ### Look hook floating-point state
 
@@ -645,17 +714,28 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 ### Hold-to-orbit look flags
 
 - Kind: address
-- Value: `0x0107BA67`, a byte set while control 13 (`0xd`, our reading: the first/third person toggle) is held, and `0x0107BA5B`, a byte set when that hold starts orbit mode. Released before `fVanityModeDelay` (`0x00F5E970`, 0.25), the hold counts as a tap that switches the view. While `0x0107BA67` is set in gamepad mode, the look code sends the right stick's Y to the zoom/wheel slot `[esp+0x1c]` (see "Look hook site"), and the rotation code drops Y (see "Look rotation apply")
-- Status: verified (the writes and the delay setting); unverified (that control 13 is the view toggle, and what the camera does in this mode)
-- Found: 2026-12-20, objdump, `pefile` (setting name)
-- Evidence: in `0x0078A3xx` (the function is not named):
+- Value: the game's "vanity mode" (the name in its settings): the camera circles the player, who does not turn. Three bytes:
+  - `0x0107BA5B`: the orbit camera is on, for either reason below
+  - `0x0107BA67`: control 13, "Toggle POV", is held (see "Control names")
+  - `0x0107BA64`: the orbit camera started by itself (see "Auto vanity mode")
+
+  Pressing Toggle POV switches to third person and turns the orbit camera on at once. Letting go turns it off. If that was before `fVanityModeDelay` (`0x00F5E970`, 0.25 s) it was a tap, and the view switches. While the button is held in gamepad mode, the look code takes only the stick axis that is pushed further: X turns the orbit camera, Y goes to the wheel slot `[esp+0x1c]`, which changes the camera distance `0x0107BDBC`. That leaves no stick input for up and down, and the orbit code drops Y in gamepad mode (see "Look rotation apply"), the plugin's mouse Y included. So with the plugin the mouse turns the orbit camera sideways only
+- Status: verified (the writes, the settings, the control, and where stick and mouse go); unverified (that the view is third person during the hold: `+0x5AA`, which `0x00775430(0)` sets to 1, is a sibling of `+0x5A8`, FOSE's `bThirdPerson`)
+- Found: 2026-12-20, objdump, `pefile` (setting names)
+- Evidence: in `0x00788350`, the player's per-frame update (slot `+0x2F8` of `PlayerCharacter`'s vtable `0x00E18114`; it calls the look handler at `0x007889D3`, before this code):
   ```
   78a453  push   0x1
   78a455  push   0xd
   78a459  call   0xbe97a0                   ; control 13 state
   ...
+  78a474  test   BYTE PTR [ebx+0x5dc],0x10  ; view switch disabled (FOSE: kControlFlag_POVSwitch)
+  ...
+  78a49a  cmp    BYTE PTR ds:0x107ba5b,al
   78a4a5  mov    BYTE PTR ds:0x107ba67,0x1
-  78a4be  call   0x775430
+  78a4ac  jne    0x78a4f7                   ; orbit already on
+  78a4ba  push   0x0
+  78a4be  call   0x775430                   ; view: third person
+  78a4cd  mov    BYTE PTR ds:0x107ba64,0x0
   78a4d4  mov    BYTE PTR ds:0x107ba5b,0x1
   78a4f7  fld    DWORD PTR ds:0x107ba70     ; held time
   78a4fd  fadd   DWORD PTR [ebp+0x8]
@@ -667,10 +747,117 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   78a55c  fld    DWORD PTR ds:0x107ba70
   78a562  fld    DWORD PTR [eax]
   78a564  fcompp
+  ...
   78a5ca  mov    BYTE PTR ds:0x107ba67,0x0
+  78a5d1  fst    DWORD PTR ds:0x107bdb8     ; orbit angles back to 0
+  78a5d7  fstp   DWORD PTR ds:0x107bdc0
   ```
-  `pefile` at `0x00F5E970`: vtable `0xDB3A94`, value `0x3E800000` (0.25), name "fVanityModeDelay". Other writes: `76cc37` and `76cc68` clear both flags
-- Open: what control 13 is; which function `0x0078A4A5` is in and who calls it. In game on 2026-12-20, ordinary third person worked with the hook, so this mode is not ordinary third person
+  The stick while the button is held, in the look code:
+  ```
+  77c03d  mov    DWORD PTR [esp+0x24],eax   ; Y, to [esp+0x1c] after two pushes
+  77c066  mov    DWORD PTR [esp+0x18],edi   ; X
+  77c083  cmp    ecx,eax                    ; |Y| against |X|
+  77c085  jle    0x77c092
+  77c087  xor    edi,edi                    ; Y larger: X = 0
+  77c089  mov    DWORD PTR [esp+0x18],edi
+  77c08d  jmp    0x77c272
+  77c092  mov    DWORD PTR [esp+0x1c],0x0   ; else Y = 0
+  ```
+  The camera code adds the angles to the player's heading and pitch, `0x0107BA1C` and `0x0107BA14` (see "Look heading read"):
+  ```
+  77dc6d  fld    DWORD PTR ds:0x107bdc0
+  77dc73  fadd   DWORD PTR ds:0x107ba1c
+  ...
+  77dcd0  fld    DWORD PTR ds:0x107bdb8
+  77dcd6  fadd   DWORD PTR ds:0x107ba14
+  ```
+  Settings, with `pefile` (vtable, value, name): `0x00F5E970` 0.25 "fVanityModeDelay", `0x00F5E9D0` 30.0 "fVanityModeXMult", `0x00F5E9DC` 10.0 "fVanityModeYMult". Other writes: `76cc37` and `76cc68`, in `0x0076CC20`, which clears all three flags
+- Open: nothing the plugin needs. In game on 2026-12-20, ordinary third person worked with the hook; the orbit camera has not been tried with it
+
+### Auto vanity mode
+
+- Kind: address
+- Value: `0x0107BA64`, a byte: the orbit camera started by itself, because nothing was pressed for `fVanityModeAutoDelay` (`0x00F5E9F4`, 30 s; counted in `0x0107BA6C`). The camera then moves on its own, with the angles in `0x0107BB80` and `0x0107BB78`. `bDisableAutoVanityMode:General` turns it off. The look handler returning 1, which it does when X, Y or the wheel is not 0, resets the count and ends the mode. The look hook changes X and Y before that test, so with the plugin mouse movement (gyro included) counts as input here, like the stick
+- Status: verified (the code); unverified (the effect with the plugin in game)
+- Found: 2026-12-20, objdump, `pefile` (setting names)
+- Evidence: the look handler's result, and its use in `0x00788350`:
+  ```
+  77c64d  test   edi,edi                    ; X
+  77c651  test   esi,esi                    ; Y
+  77c655  cmp    DWORD PTR [esp+0x1c],esi   ; wheel
+  77c659  je     0x77c660
+  77c65b  mov    BYTE PTR [esp+0x12],0x1    ; returned in al
+  ...
+  7889d3  call   0x77b3a0
+  7889d8  test   al,al
+  7889da  je     0x7889e1
+  7889dc  mov    BYTE PTR [esp+0x1a],0x1    ; there was input
+  ...
+  78a995  cmp    BYTE PTR ds:0x107ba64,0x0
+  78a99c  je     0x78aa5d
+  78a9a2  cmp    BYTE PTR [esp+0x1a],0x0
+  78a9a7  jne    0x78aa51                   ; 78aa53: call 0x76cc20, end
+  ...
+  78aa6a  cmp    BYTE PTR [esp+0x1a],0x0
+  78aa6f  je     0x78aa75
+  78aa71  fldz                              ; input: count from 0
+  78aa75  fld    DWORD PTR ds:0x107ba6c
+  78aa7b  fadd   DWORD PTR [ebp+0x8]
+  78aa7e  cmp    BYTE PTR ds:0x107bc64,0x0  ; bDisableAutoVanityMode
+  78aa85  fstp   DWORD PTR ds:0x107ba6c
+  78aa8d  mov    ecx,0xf5e9f4               ; fVanityModeAutoDelay
+  ...
+  78aae8  mov    BYTE PTR ds:0x107ba64,0x1
+  78aaef  mov    BYTE PTR ds:0x107ba5b,0x1
+  ```
+  Setting initialiser: `cf93c2: push 0xe18fa8` ("bDisableAutoVanityMode:General"), `cf93c7: mov ecx,0x107bc60`
+- Open: a gyro that is never quite still would keep this mode from starting. To see in game: leave the controller alone for 30 seconds
+
+### Control names
+
+- Kind: address
+- Value: `0x0106A330`, 28 pointers to the names of the game's controls, indexed by control number: 13 is "Toggle POV", 16 is "Vats". The same number indexes the bindings in `OSInputGlobals`: keyboard `+0x1B94`, mouse `+0x1BB0`, gamepad `+0x1BE8`. The default gamepad button for control 13 is the left shoulder button
+- Status: verified
+- Found: 2026-12-20, objdump, `pefile` (strings and jump table)
+- Evidence: the binding loader uses one index for the names and the bindings:
+  ```
+  be8f50  mov    ecx,DWORD PTR [esi*4+0x106a330]
+  ...
+  be8f97  mov    BYTE PTR [edi+esi*1+0x1b94],cl
+  be8f9e  mov    BYTE PTR [edi+esi*1+0x1bb0],dl
+  be8fa5  mov    BYTE PTR [edi+esi*1+0x1be8],al
+  be8fac  add    esi,0x1
+  be8faf  cmp    esi,0x1c
+  ```
+  `pefile`: `0x0106A364` (13) → "Toggle POV", `0x0106A370` (16) → "Vats". The control getter reads the same gamepad table: `be97c7: mov al,BYTE PTR [ebx+esi*1+0x1be8]`.
+  Default button: `be8a5b: mov BYTE PTR [ecx+0x1bf5],0xf` (`0x1BE8` + 13). Code 15 goes through the table at `0x00BE83C8` to `be8395: mov eax,0x100`, which is `XINPUT_GAMEPAD_LEFT_SHOULDER` (`Xinput.h:89`)
+- Open: nothing the plugin needs
+
+### Actor fade state
+
+- Kind: signature
+- Value: `int __thiscall GetFadeState(this)` (name ours), vtable `+0x608` of `HighProcess` (`0x00E15224`): `0x0073BAC0`, which returns `[this+0x3DC]`. 0 is the resting state. The orbit branch of the look code is only taken when it is 0; else the look turns the player as usual
+- Status: verified (the getter); unverified (that it is a fade: `0x007392E0` moves the float at `+0x3E0` between 0 and 1 over `fPlayerTeleportFadeSeconds` or `fActorTeleportFadeSeconds`, depending on whether the actor is the player)
+- Found: 2026-12-20, objdump, `pefile` (vtable by RTTI name, setting names)
+- Evidence:
+  ```
+  77c44d  mov    ecx,DWORD PTR [ebp+0x60]   ; the player's process
+  77c452  mov    eax,DWORD PTR [edx+0x608]
+  77c458  call   eax
+  77c45a  test   eax,eax
+  77c45c  jne    0x77c4bb                   ; not 0: ordinary turn
+  ...
+  73bac0  mov    eax,DWORD PTR [ecx+0x3dc]
+  73bac6  ret
+  ...
+  73932f  cmp    edi,ecx                    ; is it the player?
+  739333  fdiv   DWORD PTR ds:0xf5e3a4      ; fPlayerTeleportFadeSeconds, 0.001
+  73933b  fdiv   DWORD PTR ds:0xf5e398      ; fActorTeleportFadeSeconds, 0.5
+  ...
+  73936f  fld    DWORD PTR [esi+0x3e0]      ; state 2
+  739375  fsub   DWORD PTR [esp+0x10]
+  ```
+- Open: what states 5 and 6 are. Not needed by the plugin
 
 ### Look turn scale
 
