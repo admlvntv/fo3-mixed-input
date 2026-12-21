@@ -52,6 +52,6 @@
   through the hook too, but the game drops its vertical look in gamepad mode.
   Left alone on purpose.
 - Mouse movement counts as input for the idle camera, which starts after 30
-  seconds without any: a gyro that is never quite still would keep it from
-  starting ("Auto vanity mode" in `notes/addresses.md`).
+  seconds without any. It still starts with the gyro on and the controller on a
+  desk; a gyro that keeps moving in the hand would hold it off ("Auto vanity mode" in `notes/addresses.md`).
 - Only exe 1.7.0.3 (runtime `0x01070030`). See `notes/decisions.md`.

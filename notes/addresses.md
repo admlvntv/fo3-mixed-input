@@ -785,7 +785,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77dcd6  fadd   DWORD PTR ds:0x107ba14
   ```
   Settings, with `pefile` (vtable, value, name): `0x00F5E970` 0.25 "fVanityModeDelay", `0x00F5E9D0` 30.0 "fVanityModeXMult", `0x00F5E9DC` 10.0 "fVanityModeYMult". Other writes: `76cc37` and `76cc68`, in `0x0076CC20`, which clears all three flags
-- Open: nothing the plugin needs. In game on 2026-12-20, the maintainer held Toggle POV: the mouse circled the camera left and right and did nothing up and down; the stick's up and down zoomed, and its left and right did nothing. That last part is unexplained: the game was locked at 60 frames per second, where the stick should circle at about 30 degrees per second. Running `0x0077BFF7`-`0x0077C276` and `0x0077C45E`-`0x0077C490` in an emulator (Unicorn) gives the same: full X turns 0.5 degrees per frame at 60 and 0 at 80, and X with Y at 9000, past the dead zone, turns 0. Not measured: the frame time and the stick values the game has at that moment
+- Open: why the stick's X does not turn the orbit camera in game; not needed by the plugin. In game on 2026-12-20, the maintainer held Toggle POV: the mouse circled the camera left and right and did nothing up and down; the stick's up and down zoomed, and its left and right did nothing. That last part is unexplained: the game was locked at 60 frames per second, where the stick should circle at about 30 degrees per second. Running `0x0077BFF7`-`0x0077C276` and `0x0077C45E`-`0x0077C490` in an emulator (Unicorn) gives the same: full X turns 0.5 degrees per frame at 60 and 0 at 80, and X with Y at 9000, past the dead zone, turns 0. Not measured: the frame time and the stick values the game has at that moment
 
 ### Auto vanity mode
 

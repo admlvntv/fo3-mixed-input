@@ -32,9 +32,9 @@ branch per group. Proposed next branch: heading and pitch.
    mode", "Control names"). Done: the switch is on the VATS mode, and the hook
    runs only outside VATS; control 13 is Toggle POV; the second look branch is
    the orbit camera. Checked in game: the mouse turns the orbit camera sideways
-   only, and mouse movement ends the idle camera. The stick does not turn the
-   orbit camera, which the code explains by the frame rate; optional check: cap
-   the game at 60 frames per second, and it should turn slowly.
+   only, and mouse movement ends the idle camera. Not explained: the stick
+   does not turn the orbit camera in game, though by the code it should, slowly,
+   at 60 frames per second. The plugin does not depend on it.
 3. **Heading and pitch** ("Look rotation apply", "Look heading read"). Confirm
    the pitch field and the heading getter and setter, and the range the heading
    wraps in. Some of this is already answered in "Look heading read" but still
