@@ -59,3 +59,19 @@ After the first in-game test, the game's invert-Y was kept applying to both the
 stick and the mouse, as it does to the mouse in keyboard mode. To
 invert only one of them, set a negative `fMouseScaleY` (or invert the gyro in
 Steam Input).
+
+## Leave the stick's rounding alone (2026-12-20)
+
+The game cuts the stick's turn to a whole number every frame and loses the rest,
+so a slightly pushed stick turns slower than its settings say ("Stick scaling" in
+`notes/addresses.md`). The plugin could carry the rest over, as it does for the
+mouse, but this is the game's own behaviour, and changing how the stick feels is
+outside this mod's scope.
+
+## Input code the plugin does not use stays undocumented (2026-12-20)
+
+Everything the plugin relies on has an entry with evidence in
+`notes/addresses.md`. The input code around it does not need one: the other
+callers of the XInput imports, the mouse axis getter, `IsGamepadMode` and the
+input poll, the joystick fields, and the INI name of the 360 Controller option.
+Their `Open` lines stay as they are.

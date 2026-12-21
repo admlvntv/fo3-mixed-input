@@ -15,43 +15,8 @@ is the entry point for players; `docs/steam-input.md` is the setup guide.
 The source comments explain the asm stub, the patch bytes and the terms used, for
 readers new to the code.
 
-**Next step:** release 1.0.1 (see "Releases"). Everything the plugin relies on is
-documented; the list below is finished.
-
-## The unknowns (finished)
-
-The goal was an answer with evidence for each `Open` line in
-`notes/addresses.md` that the plugin's own code touches, one branch per group.
-
-1. **Zoom factor** ("Look turn scale"). Done: the current field of view divided
-   by the `fDefaultWorldFOV` setting. Optional checks in game, with
-   `bTuningLog=1`: in third person, unzoomed, the zoom factor should read 1; after
-   the console command `SetCameraFOV 90 90` it should read 1 in first person too.
-2. **Camera states** ("VATS mode", "Hold-to-orbit look flags", "Auto vanity
-   mode", "Control names"). Done: the switch is on the VATS mode, and the hook
-   runs only outside VATS; control 13 is Toggle POV; the second look branch is
-   the orbit camera. Checked in game: the mouse turns the orbit camera sideways
-   only, and mouse movement ends the idle camera. Not explained: the stick
-   does not turn the orbit camera in game, though by the code it should, slowly,
-   at 60 frames per second. The plugin does not depend on it.
-3. **Heading and pitch** ("Look rotation apply", "Actor pitch and heading",
-   "Seated heading"). Done: the fields, getters and setters are confirmed, and
-   the heading wraps in [0, 2π). Found on the way: when the player sits in a
-   chair, the game turns a separate angle and does not apply the zoom factor to
-   it, but the look hook still cancelled that factor, so the mouse turned too far
-   sideways (seen in game). The hook now skips the correction for X while seated.
-   Checked in game: fixed.
-4. **Stick scaling** ("Stick scaling", "Look frame time"). Done: the whole
-   formula, checked against the game's code in an emulator. The game cuts the
-   stick's turn to a whole number every frame and loses the rest, so a slightly
-   pushed stick turns slower than its settings say. The plugin leaves that alone:
-   it is the game's own behaviour, and changing how the stick feels is outside
-   this mod's scope. The mouse is not affected, because the plugin carries its
-   fractions over.
-5. **Input code the plugin does not use.** Not needed, decided with the
-   maintainer on 2026-12-20: the other callers of the XInput imports, the mouse
-   axis getter, `IsGamepadMode` and the input poll, the joystick fields, and the
-   INI name of the 360 Controller option. Their `Open` lines stay as they are.
+**Next step:** release 1.0.1, the seated mouse look fix (see "Releases"). No
+other work is planned.
 
 ## Releases
 
@@ -98,6 +63,9 @@ open, ask before branching.
 
 ## Ideas for later
 
+- Optional checks of the zoom factor in game, with `bTuningLog=1`: in third
+  person, unzoomed, it should read 1; after the console command
+  `SetCameraFOV 90 90` it should read 1 in first person too.
 - Check the Steam menu names in `docs/steam-input.md` against the Steam client.
   They come from Valve's 2023 beta notes and community guides.
 
