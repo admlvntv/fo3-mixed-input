@@ -38,7 +38,9 @@ a tag `v<version>` on `main`; `release.yml` builds and publishes the zip.
   mode" in `notes/addresses.md`).
 - With `bMapMouse=1`, pressing a keyboard key such as an arrow key while moving
   the mouse on the map counts that frame's movement twice ("Menu gamepad
-  dispatch" in `notes/addresses.md`). Found in the code, not seen in game.
+  dispatch" in `notes/addresses.md`). The keys do work in
+  gamepad mode (tested), but the extra movement lasts one frame and has not been
+  noticed in game. Left alone on purpose.
 - On Linux the desktop may accelerate Steam's virtual mouse, which makes fast
   turns go further than slow ones. `docs/steam-input.md` says how to turn it
   off on KDE Plasma.

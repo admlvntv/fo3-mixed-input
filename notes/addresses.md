@@ -1581,7 +1581,7 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   62620b  push   eax
   62620e  call   0x6240c0
   ```
-  The second caller, `0x00628BF5`, runs in a frame where a key the menus use, such as an arrow key, was pressed on the keyboard, and passes that key's code (1 to 4, `0xF` and others). It does not test for gamepad mode. In gamepad mode the handler then gets -1 twice in that frame, so the map hook adds the mouse movement twice
+  The second caller, `0x00628BF5`, runs in a frame where a key the menus use, such as an arrow key, was pressed on the keyboard, and passes that key's code (1 to 4, `0xF` and others). It does not test for gamepad mode. Confirmed in game on 2026-12-21 with the controller active: left and right change the map's tabs, and Page Up and Page Down do the same as the bumpers. In gamepad mode the handler then gets -1 twice in that frame, so the map hook adds the mouse movement twice
 - Open: nothing the plugin needs
 
 ### Cursor active byte
