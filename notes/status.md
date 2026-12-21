@@ -36,6 +36,9 @@ a tag `v<version>` on `main`; `release.yml` builds and publishes the zip.
   seconds without any. It still starts with the gyro on and the controller on a
   desk; a gyro that keeps moving in the hand would hold it off ("Auto vanity
   mode" in `notes/addresses.md`).
+- With `bMapMouse=1`, pressing a keyboard key such as an arrow key while moving
+  the mouse on the map counts that frame's movement twice ("Menu gamepad
+  dispatch" in `notes/addresses.md`). Found in the code, not seen in game.
 - On Linux the desktop may accelerate Steam's virtual mouse, which makes fast
   turns go further than slow ones. `docs/steam-input.md` says how to turn it
   off on KDE Plasma.

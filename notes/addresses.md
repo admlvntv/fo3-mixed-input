@@ -1394,15 +1394,16 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 How the Pip-Boy map reads the gamepad, and where the plugin adds the mouse.
 Method: the linear `objdump` of `.text`; vtables found by RTTI name with
 `pefile`. Tile and trait names are from the game's `menus\main\map_menu.xml`
-(in `Fallout - Misc.bsa`).
+(in `Fallout - Misc.bsa`). Every entry was checked again on 2026-12-21 with REA
+(Ghidra 12.2) on the same exe, separately from the `objdump` listing.
 
 ### MapMenu input handler
 
 - Kind: signature
-- Value: `0x0065FAB0`, `bool __thiscall MapMenu::HandleInput(int code, float)` (name ours), slot `+0x38` of `MapMenu`'s vtable `0x00E06F44`. `code` is -1 for the once-a-frame call, 0 for no button, 9 for A. Returns true when it used the input
+- Value: `0x0065FAB0`, `bool __thiscall MapMenu::HandleInput(int code, float)` (name ours), slot `+0x38` of `MapMenu`'s vtable `0x00E06F44`. `code` is -1 for the call made before the buttons are read, 0 for no button, 9 for A. Returns true when it used the input
 - Status: verified
 - Found: 2026-12-21, objdump, `pefile`
-- Evidence: it returns at once unless the map is the active menu (`0x3FF` is `kMenuType_Map`), so a message box on top blocks it. It then reads the sticks only in gamepad mode:
+- Evidence: it returns at once unless the map is the active menu (`0x3FF` is `kMenuType_Map`). `0x0061C490` compares against the last entry of the open menu list, so a message box on top blocks it. It then reads the sticks only in gamepad mode:
   ```
   65fab4  push   0x3ff
   65fab9  mov    esi,ecx
@@ -1454,7 +1455,8 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   ...
   668272  mov    DWORD PTR [esi+0x70],ebx
   ```
-  `0x0065E6E0` measures each marker's distance from the middle of the map window, sets the highlight on the nearest and stores it: `65e946: mov DWORD PTR [esi+0xc4],ebp`
+  `+0x74` is set when a tab opens, from the local map's tile at `+0x30` or the world map's at `+0x38`: `667289: mov DWORD PTR [ecx+0x74],edx`, `6672ad: mov DWORD PTR [ecx+0x74],eax`.
+  `0x0065E6E0` measures each marker's distance from the middle of the map window. It highlights the nearest one and stores it (`65e946: mov DWORD PTR [esi+0xc4],ebp`), but only a marker closer than half of trait `0xFB0` of the tile at `+0x40` counts (`65e87a`-`65e893`). With none that close it stores null
 - Open: nothing
 
 ### Map stick pan
@@ -1480,7 +1482,7 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   65fcb4  fmul   QWORD PTR ds:0xe068f0      ; -20.0
   65fcba  fdiv   QWORD PTR ds:0xdc8dc8      ; 32767.0
   65fccb  push   0xfee                      ; dragdeltax
-  65fcd0  call   0xbef830                   ; set trait
+  65fcd0  call   0xbef830                   ; set trait, then back to 0
   65fcd5  fild   DWORD PTR [esp+0x14]
   65fcdd  fmul   QWORD PTR ds:0xdce558      ; 20.0
   65fce3  fdiv   QWORD PTR ds:0xdc8dc8
@@ -1490,8 +1492,8 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   65fd00  mov    BYTE PTR [esp+0x13],0x1    ; return true
   65fd05  call   0x65e6e0                   ; marker under the crosshair
   ```
-  A full stick therefore moves the map 20 units a frame. In the layout both maps add `dragdeltax`/`dragdeltay` to their position each time and clamp it at the edges. The mouse drag of keyboard mode writes the same two traits (`62869d: push 0xfee`, `6286be: push 0xfef`). Tabs `0x1E` and `0x1F` go to `0x0065FD0F`, which scrolls a list with `edi`
-  The trait names are registered with these numbers at startup; the strings at `0x00EA9A5C` and `0x00EA9A50` are "dragdeltax" and "dragdeltay":
+  A full stick therefore moves the map 20 units a frame. In the layout both maps add `dragdeltax`/`dragdeltay` to their position and clamp it at the edges; `0x00BEF830` sets the trait and then sets it to 0, so each call adds once. The game's own mouse drag writes the same two traits, through `0x00BEE190` (`62869d: push 0xfee`, `6286be: push 0xfef`). Tabs `0x1E` and `0x1F` go to `0x0065FD0F`, which scrolls a list with `edi`.
+  The trait names are registered with these numbers in `0x00BEBD10`, whose only caller is `62967c: call 0xbebd10`; the strings at `0x00EA9A5C` and `0x00EA9A50` are "dragdeltax" and "dragdeltay":
   ```
   bec66d  push   0xfee
   bec672  push   0xea9a5c
@@ -1515,7 +1517,7 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
 ### MapMenu click handler
 
 - Kind: signature
-- Value: `0x00667730`, `void __thiscall MapMenu::HandleClick(int id, Tile* tile)`, slot `+0x0C` of the vtable `0x00E06F44`. Id `0x0C` with a null tile sets the marker on either map
+- Value: `0x00667730`, `void __thiscall MapMenu::HandleClick(int id, Tile* tile)`, slot `+0x0C` of the vtable `0x00E06F44`. Id `0x0C` with a null tile asks to set, move or remove the marker on either map, if `+0x74` is set
 - Status: verified
 - Found: 2026-12-21, objdump, `pefile`
 - Evidence: the game makes the same call for the right mouse button in keyboard mode (`666f16`-`666f1c` skip this in gamepad mode):
@@ -1525,7 +1527,7 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   666fe3  call   0xbe81c0
   666fe8  test   eax,eax
   666fea  je     0x66703d
-  ...
+  ...                                       ; and control 0xE not pressed (0xbe97a0)
   667006  mov    edx,DWORD PTR [esi]
   667008  mov    eax,DWORD PTR [edx+0xc]
   66700b  push   ebx                        ; 0
@@ -1533,7 +1535,7 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   66700e  mov    ecx,esi
   667010  call   eax
   ```
-  Id `0x0C` jumps by tab through `0x00668380`, whose first two entries, local and world, are both `0x00667CB1`. That takes the position from the middle of the map window in gamepad mode, and from the cursor otherwise, then shows a message box with the callback `0x00663B00`:
+  Id `0x0C` jumps by tab through `0x00668380`, whose first two entries, local and world, are both `0x00667CB1`. That takes the position from the middle of the map window in gamepad mode, and from the cursor otherwise, then shows a message box. Its callback `0x00663B00` sets or removes the marker:
   ```
   667cbc  call   0x477b00
   667cc1  test   al,al
@@ -1565,7 +1567,7 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
 - Value: `0x00626070`, `void __thiscall(this, int code)`, `this` is `*0x01075B24`. Sends gamepad input to the menus
 - Status: verified
 - Found: 2026-12-21, objdump
-- Evidence: called each frame in gamepad mode with 0 (`62881b: push ebx`, `62881e: call 0x626070`). It first calls slot `+0x38` of every visible menu with -1, and returns if one says true. Only then does it read the buttons (`0x00622A80`) and call the active menu again, also when no button is pressed:
+- Evidence: both callers are in the interface manager's update `0x006275F0`. The first passes 0 (`62881b: push ebx`, `62881e: call 0x626070`), in gamepad mode while "Cursor active byte" is 0. It first calls slot `+0x38` of every visible menu with -1, and returns if one says true. Only then does it read the buttons (`0x00622A80`) and call the active menu again, also when no button is pressed. A released button goes to slot `+0x3C` instead:
   ```
   6260f3  push   0xffffffff
   6260f5  push   ebp
@@ -1579,8 +1581,8 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   62620b  push   eax
   62620e  call   0x6240c0
   ```
-  `0x00628BF5` calls it too, with a code of its own
-- Open: when `0x00628BF5` runs
+  The second caller, `0x00628BF5`, runs in a frame where a key the menus use, such as an arrow key, was pressed on the keyboard, and passes that key's code (1 to 4, `0xF` and others). It does not test for gamepad mode. In gamepad mode the handler then gets -1 twice in that frame, so the map hook adds the mouse movement twice
+- Open: nothing the plugin needs
 
 ### Cursor active byte
 
@@ -1588,5 +1590,5 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
 - Value: `+0x7D` of the interface manager (`*0x01075B24`). While set, the menu cursor follows the mouse in gamepad mode too
 - Status: verified
 - Found: 2026-12-21, objdump
-- Evidence: the cursor code `0x0061F8C0` leaves early in gamepad mode when it is 0, and takes the mouse branch when it is not (`61f99d: cmp [esi+0x7d],bl`, `61f9a0: jne 0x61f9ee`, which calls "Mouse axis getter"). It is written every frame from `0x00619620` in gamepad mode (`62775d`, `62776c`, `62777a`). About 40 places read it
+- Evidence: the cursor code `0x0061F8C0` leaves early in gamepad mode when it is 0 (unless `0x0062B5D0(1)+0x38` is above 0, `61f90a`), and takes the mouse branch when it is not (`61f99d: cmp [esi+0x7d],bl`, `61f9a0: jne 0x61f9ee`, which calls "Mouse axis getter"). The update `0x006275F0` sets it from `0x00619620` in gamepad mode (`62775d`, `62776c`, `62777a`). Outside gamepad mode it is set to 1 when `+0x0C` is not 1 (`62778b`)
 - Open: which menus `0x00619620` returns true for. A lead for a mouse cursor in other menus; not used by the plugin
