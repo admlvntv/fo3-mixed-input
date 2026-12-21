@@ -596,6 +596,52 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   Uses after the site: `77c4bb: test edi,edi`, `77c4ce: fild [esp+0x18]`, `77c61c: test esi,esi`, `77c620: fild [esp+0x14]`, `77c64d: test edi,edi`, `77c651: test esi,esi`
 - Open: in the `0x0107BA67` branch the right stick's Y goes to `[esp+0x1c]` (`77c03d: mov [esp+0x24],eax` after two pushes), the slot the mouse path fills with the wheel, and `esi` stays 0, so a hook here adds mouse X and Y in that branch too. What `0x0107BA67` means (third person?) is still not checked. Confirmed in game on 2026-12-20: the plugin log has `look hook: installed at 0x0077C276, stub at 0x79AA1F70` (so the 7 bytes matched before patching) and `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`. In game, mouse and stick together turn the camera in first person, menus work, and invert-Y flips both
 
+### Look hook floating-point state
+
+- Kind: address
+- Value: at `0x0077C276` (see "Look hook site") the look code has no floating-point value of its own in a register, so the hook does not save the x87 or SSE registers. The x87 stack holds nothing the look code pushed, on any path, and the look handler (`0x0077B3A0`-`0x0077C66F`) contains no MMX or SSE instruction
+- Status: verified (that the look code keeps nothing there); unverified (that no caller up the stack relies on an SSE register: this rests on the usual x86 calling convention, in which a called function may overwrite all of them)
+- Found: 2026-12-20, objdump
+- Evidence: SSE: `grep -cE 'xmm|mm[0-7]'` over the disassembly from `0x0077B3A0` up to the jump table at `0x0077C670` gives 0.
+  x87: each path from the start of case 0 pops all it pushes. Common start: `77bfd0 fldz`, `77bfd2 fstp ds:0x107ba0c`. Then:
+  - mouse (`0x0077C24B`-`0x0077C272`): no x87 instruction
+  - stick, both axes 0 (`77c0ea je 0x77c276`): none on the way
+  - stick, `0x0107BA67` set: one value, taken by `ftol`:
+    ```
+    77c024  fild   DWORD PTR [esp+0x20]
+    77c028  fmul   QWORD PTR ds:0xdc0ac8
+    77c02e  fmul   DWORD PTR [esp+0x7c]
+    77c032  call   0xc00690                   ; ftol, pops it
+    ```
+  - stick, scaled (`0x0077C112`-`0x0077C249`): the last values left are taken by two `ftol` calls:
+    ```
+    77c1ac  fstp   st(0)                      ; empty
+    77c1cc  fld    DWORD PTR [esp+0x18]
+    77c1d0  fld    DWORD PTR [esp+0x2c]
+    77c1d8  fstp   st(1)                      ; 1 left
+    77c1e3  fld    DWORD PTR [esp+0x14]
+    77c1e7  fcomp  st(1)
+    77c1f0  fstp   DWORD PTR [esp+0x14]       ; or 77c1f6 fstp st(0): empty
+    77c1f8  fld    DWORD PTR [esp+0x18]
+    77c204  fld    DWORD PTR [esp+0x7c]
+    77c208  fld    st(0)
+    77c20a  fmulp  st(2),st
+    77c20c  fxch   st(1)                      ; 2 left
+    77c20e  call   0xc00690                   ; X, 1 left
+    77c213  fld    DWORD PTR [esp+0x14]
+    77c225  fmulp  st(1),st                   ; 1 left
+    77c227  call   0xc00690                   ; Y, empty
+    ```
+  `0x00C00690` pops its operand and returns an integer in `eax`:
+  ```
+  c006a2  fstp   QWORD PTR [esp]
+  c006a5  cvttsd2si eax,QWORD PTR [esp]
+  c006aa  leave
+  c006ab  ret
+  ```
+  After the site the first x87 instruction loads its own value: `77c29e: fild DWORD PTR [esp+0x1c]`.
+- Open: nothing the plugin needs. A value a caller left on the x87 stack would survive the hook anyway, because compiled C++ pops what it pushes
+
 ### Hold-to-orbit look flags
 
 - Kind: address
