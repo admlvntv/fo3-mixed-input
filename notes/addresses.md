@@ -676,7 +676,8 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 
 - Kind: address
 - Value: the turn passed to `0x00765400` (heading) is X × `fMouseSensitivity` (`0x0107BCE0`) × f, and the one passed to `0x007654D0` (pitch) is Y × `fMouseSensitivity` × f. f is 1, unless the float at `0x0116DA00` is greater than the float at `[*0x0107A224 + 0xBC]`, in which case f is the second divided by the first. The heading turn is applied only when `ebp` vtable `+0x214` returns 0 (4 takes another path that writes `[ebp+0x640]`)
-- Status: verified (the arithmetic, and at runtime that the heading turn is in radians: a mouse count turns the heading by fMouseScaleX × fMouseSensitivity × f radians); unverified (what the two floats behind f are). The guess that f is 1 unless zoomed was wrong: unzoomed, f was 0.733333 in the 2026-12-20 test
+- Status: verified (the arithmetic, and at runtime that the heading turn is in radians: a mouse count turns the heading by fMouseScaleX × fMouseSensitivity × f radians; what the two floats are: see "Field of view settings" and "SceneGraph current field of view"). The guess that f is 1 unless zoomed was wrong: unzoomed, f was 0.733333 in the 2026-12-20 test
+- Meaning: f is the field of view (FOV) last set on the world scene graph, divided by the `fDefaultWorldFOV` setting, and never more than 1
 - Found: 2026-12-20, objdump
 - Evidence:
   ```
@@ -730,7 +731,127 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   tuning: full turn: measured 3136.5 dots per 360 (3143 counts, 360.7 degrees); computed 3141.6 (fMouseSensitivity 0.002, fMouseScaleX 1, zoom factor 0.333333)
   ```
   So the f read at the hook is the factor the game applies in that frame, also while it changes (the turns where it changed during the circle measured 3141.7 to 3144.6)
-- Open: what the floats behind f are, and so why f is 0.733333 unzoomed (0.733333 = 55/75 and 0.333333 = 25/75, which fits a fixed 75 divided by the current field of view, unchecked). Whether f depends on the field of view setting
+- Why f is not 1 unzoomed: in first person the last FOV set in a frame is the one for the first-person model (arms and weapon), 55 in this install's `FALLOUT.INI`, and 55/75 = 0.733333. With no first-person model drawn it is the world's FOV, so f is 1 unzoomed. By the code that is the case in third person, which has not been measured
+- Check against the game data, 2026-12-20: the sight FOV of each weapon, read from `Fallout3.esm` (`WEAP` record, `DNAM` + 28), against the f logged in game. Aiming with the first-person model drawn gives sight / 75 × 55 / 75 ("Player field of view"); with it hidden, sight / 75:
+  ```
+  f logged   data                               predicted
+  0.733333   no weapon                          55 / 75           = 0.733333
+  0.508444   WeapAssaultRifle, sight 52         52 / 75 * 55 / 75 = 0.508444
+  0.488889   a weapon with sight 50             50 / 75 * 55 / 75 = 0.488889
+  0.333333   WeapSniperRifle, sight 25, scope   25 / 75           = 0.333333
+  ```
+  Which weapon gave 0.488889 was not written down; in `Fallout3.esm` only `WeapDartGun` has 50. That the scope hides the first-person model is inferred from the sniper rifle's value (with the model drawn it would be 0.244444)
+- The FOV settings matter: f changes with `fDefaultWorldFOV` and `fDefault1stPersonFOV`, and with the `SetCameraFOV` console command, which writes both. The plugin reads both floats each frame, so with `bMouseIgnoreZoom=1` it cancels f whatever they are. With `bMouseIgnoreZoom=0`, dots per 360 change with these settings
+- Open: nothing the plugin needs. Not measured in game: f in third person, and f with other FOV settings
+
+### Field of view settings
+
+- Kind: address
+- Value: INI settings, each a vtable, a value (float, `+4`) and a name (`+8`): `fDefaultFOV:Display` at `0x0116D9F0`, `fDefaultWorldFOV:Display` at `0x0116D9FC` (value at `0x0116DA00`), `fDefault1stPersonFOV:Display` at `0x0116DA08` (value at `0x0116DA0C`). All three default to 75
+- Status: verified (names, layout and defaults)
+- Found: 2026-12-20, objdump, `pefile` (strings and constants)
+- Evidence: the initializers, and the constructor they share:
+  ```
+  d82e50  fld    DWORD PTR ds:0xdcd610      ; 75.0
+  d82e5a  push   0xe8abd8                   ; "fDefaultWorldFOV:Display"
+  d82e5f  mov    ecx,0x116d9fc
+  d82e64  call   0x430ff0
+  ...
+  d82e80  fld    DWORD PTR ds:0xdcd610      ; 75.0
+  d82e8a  push   0xe8abf4                   ; "fDefault1stPersonFOV:Display"
+  d82e8f  mov    ecx,0x116da08
+  d82e94  call   0x430ff0
+
+  431013  mov    esi,ecx
+  431019  mov    eax,DWORD PTR [esp+0x20]
+  43101d  fld    DWORD PTR [esp+0x24]
+  431021  fstp   DWORD PTR [esi+0x4]        ; value
+  431024  mov    DWORD PTR [esi+0x8],eax    ; name
+  ```
+  `SetCameraFOV` (command table entry at `0x00F53430`: name `0xDDF2EC`, help "Change the camera's field of view (in deg): default 75", handler `0x005338C0`) writes both values and the player's two fields:
+  ```
+  5339da  call   0xaaeaf0                   ; *0x107a224: set the FOV
+  5339f5  fst    DWORD PTR [eax+0x5d0]      ; eax = *0x107a104, the player
+  533a08  fst    DWORD PTR [ecx+0x5d4]
+  533a10  fstp   DWORD PTR ds:0x116da0c     ; fDefault1stPersonFOV
+  533a16  fstp   DWORD PTR ds:0x116da00     ; fDefaultWorldFOV
+  ```
+  In this install `FALLOUT.INI` has `fDefaultFOV=75.0000` and `fDefault1stPersonFOV=55.0000`, and no `fDefaultWorldFOV`, so that one is 75
+- Open: nothing the plugin needs
+
+### SceneGraph current field of view
+
+- Kind: address and offset
+- Value: `0x0107A224` holds a pointer to the world `SceneGraph`; the float at `+0xBC` is the FOV last set on it, in degrees
+- Status: verified
+- Found: 2026-12-20, objdump, `pefile` (RTTI)
+- Evidence: the object is built with the name "World" and a vtable whose RTTI name is `.?AVSceneGraph@@` (type descriptor `0xF6DFF0`):
+  ```
+  6e9c12  push   0xe1132c                   ; "World"
+  6e9c19  call   0x6ef3f0
+  6e9c1e  mov    edi,eax
+  6e9c51  mov    DWORD PTR ds:0x107a224,edi
+
+  6ef409  mov    DWORD PTR [esi],0xe12164   ; in 0x6ef3f0
+  ```
+  `0x00AAEAF0` sets the FOV. It stores its first argument in `+0xBC`, unless its third argument (another camera) is not null, and turns it from degrees to radians:
+  ```
+  aaeaf0  fld    DWORD PTR [esp+0x4]
+  aaeafa  mov    edi,DWORD PTR [esp+0x48]   ; third argument
+  aaeb00  cmp    edi,ebx                    ; ebx = 0
+  aaeb02  mov    ebp,ecx
+  aaeb04  jne    0xaaeb48
+  aaeb42  fst    DWORD PTR [ebp+0xbc]
+  ```
+  In a frame it is called with the player's world FOV (`+0x5D0`) and then, by the first-person pass `0x006E6A40`, with the first-person FOV (`+0x5D4`) last:
+  ```
+  6e6a69  mov    ebp,DWORD PTR ds:0x107a224
+  6e6a7d  mov    DWORD PTR [esp+0x24],ebp
+  ...
+  6e705e  fld    DWORD PTR [edx+0x5d0]      ; edx = *0x107a104
+  6e7073  mov    ecx,DWORD PTR ds:0x107a224
+  6e707c  call   0xaaeaf0
+  ...
+  6e71a9  fld    DWORD PTR [eax+0x5d4]      ; eax = *0x107a104
+  6e71b6  mov    ecx,DWORD PTR [esp+0x30]   ; the pointer saved at 6e6a7d (4 pushes)
+  6e71bd  call   0xaaeaf0
+  ```
+  The render function `0x006EC4E0` skips that pass when bit 0 of the first-person node's flags (`+0x30`) is set (our reading: the node is hidden):
+  ```
+  6ec4fa  push   0x1
+  6ec500  call   0x76ff40                   ; with 1: returns player+0x5f0
+  6ec505  mov    bl,BYTE PTR [eax+0x30]
+  6ec508  and    bl,0x1
+  6ec57d  test   bl,bl
+  6ec583  jne    0x6ec5a2                   ; -> bl = 0
+  6ec5bc  test   bl,bl
+  6ec5be  je     0x6ec5fa                   ; past the call
+  6ec5f3  call   0x6e6a40
+  ```
+- Open: nothing the plugin needs
+
+### Player field of view
+
+- Kind: offset
+- Value: in the player object (`*0x0107A104`), the float at `+0x5D0` is the current world FOV and the one at `+0x5D4` the current first-person FOV. The plugin does not use them; they say where the zoom in f comes from
+- Status: verified (the arithmetic, and the match with the logged f in "Look turn scale"); unverified (the meaning of the states tested)
+- Found: 2026-12-20, objdump
+- Evidence: `0x00777DB0` moves both towards a target each frame. Aiming, the world target is the weapon's sight FOV and the first-person target is sight / world × first-person:
+  ```
+  777e10  fld    DWORD PTR ds:0x116da00     ; fDefaultWorldFOV
+  777e1b  fstp   DWORD PTR [esp+0x18]
+  777e1f  fld    DWORD PTR ds:0x116da0c     ; fDefault1stPersonFOV
+  777e31  fstp   DWORD PTR [esp+0x20]
+  777e90  fld    DWORD PTR [esi+0x110]      ; esi = the weapon
+  777e96  fstp   DWORD PTR [esp+0x1c]
+  777f8b  fld    DWORD PTR [esp+0x1c]
+  777f8f  fst    DWORD PTR [esp+0x10]       ; world target
+  777f93  fdiv   DWORD PTR [esp+0x18]
+  777f97  fmul   DWORD PTR [esp+0x20]
+  777f9b  fstp   DWORD PTR [esp+0x14]       ; first-person target
+  ```
+- Lead: `vendor/fose/src/fose/fose/GameForms.h:2287` (`sightFOV`, `0x110` in the weapon)
+- Open: nothing the plugin needs
 
 ### Look heading read
 
