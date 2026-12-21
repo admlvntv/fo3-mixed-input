@@ -34,8 +34,8 @@ not trigger it, so run `scripts/build.sh` yourself after those.
 
 ## Picking up work
 
-Read `notes/status.md` first: it says where the work stands, which PRs are
-open, and the proposed next branch. Update it at the end of every branch, in
+Read `notes/status.md` first: it says where the work stands, the known limits,
+and how to test and release. Update it at the end of every branch, in
 that branch's PR. Keep project state in the repo, not in Claude's private
 memory, so work can continue from any machine or session.
 

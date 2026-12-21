@@ -5,29 +5,15 @@ Update this file at the end of every branch, in that branch's PR.
 
 Last updated: 2026-12-20.
 
-## In plain words
+## Where it stands
 
-The plugin is feature-complete and tested in game. In gamepad mode it adds
-mouse movement (Steam Input gyro, flick stick, trackpad) to the right stick's
-camera look, with one dots per 360 for every weapon, aiming or not. The README
-is the entry point for players; `docs/steam-input.md` is the setup guide.
+The plugin is finished: feature-complete, tested in game, and released as 1.0.1.
+No other work is planned.
 
-The source comments explain the asm stub, the patch bytes and the terms used, for
-readers new to the code.
+## Releasing
 
-**Next step:** release 1.0.1, the seated mouse look fix (see "Releases"). No
-other work is planned.
-
-## Releases
-
-Released: 1.0.0. Next: 1.0.1, the seated mouse look fix. To release: raise both
-version constants in `src/main.cpp` in a PR, and after it is merged push a tag
-`v<version>` on `main`. `release.yml` builds and publishes the zip.
-
-## Open pull requests
-
-Check them with `gh pr list`. If one that the next branch depends on is still
-open, ask before branching.
+Raise both version constants in `src/main.cpp` in a PR. After it is merged, push
+a tag `v<version>` on `main`; `release.yml` builds and publishes the zip.
 
 ## Known limits
 
@@ -35,6 +21,10 @@ open, ask before branching.
   see `notes/decisions.md`.
 - Hold-to-orbit mode drops vertical look in gamepad mode ("Hold-to-orbit look
   flags" in `notes/addresses.md`). Left alone on purpose.
+- Mouse movement counts as input for the idle camera, which starts after 30
+  seconds without any. It still starts with the gyro on and the controller on a
+  desk; a gyro that keeps moving in the hand would hold it off ("Auto vanity
+  mode" in `notes/addresses.md`).
 - On Linux the desktop may accelerate Steam's virtual mouse, which makes fast
   turns go further than slow ones. `docs/steam-input.md` says how to turn it
   off on KDE Plasma.
@@ -49,8 +39,9 @@ open, ask before branching.
    is already there is kept: add new keys to it by hand (missing keys take
    their defaults).
 2. Start the game with a controller, and the "360 Controller" option on.
-3. In first person, move the mouse (or the gyro). The camera should turn. The
-   right stick should still turn it, and both at once should add up.
+3. In first person, then in third, move the mouse (or the gyro). The camera
+   should turn. The right stick should still turn it, and both at once should
+   add up.
 4. Check that a menu (Pip-Boy, pause) does not move the camera behind it, and
    that invert-Y applies to the mouse.
 5. The log should have `look hook: installed at 0x0077C276` and, after the first
@@ -74,7 +65,7 @@ open, ask before branching.
 - One small branch per chat session: a few small commits, then a PR the
   maintainer merges. Propose the scope at the start of the session and confirm it.
 - The maintainer asked for the reverse engineering to be done directly in the
-  session, not delegated to the `re-analyst` agent.
+  session, not delegated to an agent.
 - Commits and PRs carry no attribution lines.
 
 ## Tooling that worked
