@@ -2,6 +2,9 @@
 
 // Addresses in Fallout3.exe 1.7.0.3. Each one has an entry with its evidence in
 // notes/addresses.md, named in the comment next to it.
+//
+// "Look code" is the game code that turns the player's camera from the stick or
+// the mouse. It is part of a larger function the notes call the look handler.
 
 #include <cstdint>
 
@@ -32,7 +35,8 @@ inline constexpr std::uintptr_t kMouseSensitivityValue = 0x0107BCE0;
 
 // "Look turn scale": the turn is also multiplied by f = b / a when a > b, else 1,
 // where a is the float at kTurnScaleA and b the float at kTurnScaleBOffset in
-// the object *kTurnScaleObjectPtr.
+// the object *kTurnScaleObjectPtr. f changes with zoom. What a and b are is not
+// known, hence the names; field-of-view values would fit, but that is unchecked.
 inline constexpr std::uintptr_t kTurnScaleA = 0x0116DA00;
 inline constexpr std::uintptr_t kTurnScaleObjectPtr = 0x0107A224;
 inline constexpr std::uintptr_t kTurnScaleBOffset = 0xBC;

@@ -1,3 +1,6 @@
+// Entry points FOSE calls. New to the code? notes/architecture.md walks through a
+// run step by step and says what each file does.
+
 #include "fose_api.h"
 #include "log.h"
 #include "look_hook.h"

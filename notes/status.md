@@ -12,7 +12,39 @@ mouse movement (Steam Input gyro, flick stick, trackpad) to the right stick's
 camera look, with one dots per 360 for every weapon, aiming or not. The README
 is the entry point for players; `docs/steam-input.md` is the setup guide.
 
-**Next step:** none planned. See the ideas below.
+The source comments explain the asm stub, the patch bytes and the terms used, for
+readers new to the code.
+
+**Next step:** work through the unknowns below, so that everything the plugin
+relies on is documented and nothing is left as a magic value.
+
+## Next: the unknowns
+
+The goal is an answer with evidence for each `Open` line in
+`notes/addresses.md`, starting with what the plugin's own code touches. One
+branch per group. Proposed first branch: the zoom factor.
+
+1. **Zoom factor** ("Look turn scale"). What the two floats and the object
+   behind the factor are. Lead, unchecked: 75 divided by the current field of
+   view (55/75 and 25/75 fit the values seen). Then name `kTurnScaleA`,
+   `kTurnScaleObjectPtr` and `kTurnScaleBOffset` in `src/game.h` after what they
+   are, and say whether the field of view setting matters.
+2. **Camera states** ("Look input source switch", "Look rotation apply", "Look
+   hook site", "Hold-to-orbit look flags"). What the cases of the look handler's
+   switch mean, what control 13 is, and when the second look branch runs.
+3. **Heading and pitch** ("Look rotation apply", "Look heading read"). Confirm
+   the pitch field and the heading getter and setter, and the range the heading
+   wraps in. Some of this is already answered in "Look heading read" but still
+   listed as open in "Look rotation apply".
+4. **Stick scaling** ("Look input source switch"). The formula from the stick to
+   the look value, including frame time.
+5. **Input code the plugin does not use.** The other callers of the XInput
+   imports, the mouse axis getter, `IsGamepadMode` and the input poll, the
+   joystick fields, and the INI name of the 360 Controller option. Lowest
+   priority: decide with the maintainer how far to go.
+
+Along the way, tidy `Open` lines that hold an answer instead of a question.
+Most of this is disassembly; what needs the game running goes to the maintainer.
 
 ## Open pull requests
 
@@ -51,9 +83,6 @@ open, ask before branching.
 
 ## Ideas for later
 
-- Find what the two floats behind the zoom factor are, so the notes can say
-  whether the field of view setting matters (with `bMouseIgnoreZoom=1` it no
-  longer changes the dots per 360).
 - Check the Steam menu names in `docs/steam-input.md` against the Steam client.
   They come from Valve's 2023 beta notes and community guides.
 

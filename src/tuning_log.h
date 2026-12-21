@@ -5,7 +5,8 @@
 #include <cstdint>
 
 // The tuning log (bTuningLog): dots per 360, worked out from the settings and
-// measured from the player's heading.
+// measured from the player's heading. Dots per 360 is how many mouse counts turn
+// the camera one full circle; Steam Input calls it "Pixels Per 360".
 void InitTuningLog(const Settings& settings);
 
 bool TuningLogEnabled();
