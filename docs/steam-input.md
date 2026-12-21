@@ -104,14 +104,9 @@ When it is right, set `bTuningLog=0` again.
 
 ## Plugin settings
 
-All in `fo3_mixed_input.ini`, read when the game starts.
+The README lists [every setting](../README.md#settings). Two of them matter for
+the number:
 
-| Key | Section | Default | Meaning |
-| --- | ------- | ------- | ------- |
-| `fMouseScaleX` | `Look` | 1.0 | Multiplies horizontal mouse movement. Changes the number |
-| `fMouseScaleY` | `Look` | 1.0 | Multiplies vertical mouse movement. Negative flips it for the mouse only |
-| `bMouseIgnoreZoom` | `Look` | 1 | 1: aiming down the sights does not slow the mouse, so one number fits every weapon. 0: it slows the mouse by the zoom, as in keyboard mode |
-| `bTuningLog` | `Debug` | 0 | 1: writes your number, and a measurement of each full turn, to the log |
-
-With `bMouseIgnoreZoom=0` the number differs per zoom level, so flick stick is
-exact only when not aiming.
+- `fMouseScaleX` changes it (step 2).
+- With `bMouseIgnoreZoom=0` it differs per zoom level, so flick stick is exact
+  only when not aiming.
