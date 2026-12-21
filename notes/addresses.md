@@ -390,7 +390,14 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   be9184  call   ecx                        ; GetDeviceState
   ```
   The mouse branch tests only that the device exists. It reads the mouse every frame whatever the control mode, so the game must drop the mouse later, where the state is used. Callers: `0x006198AE`, `0x006E2519`, `0x006E2558`, `0x006E444D`, `0x006E49F8` (all `call 0xbe8fd0`)
-- Open: which caller is the main per-frame one. `this+0x00` is set by `SetControllerOff` (`0x00621870`, see "360 Controller option")
+  The usual one is `0x006E444D`, in `0x006E4430`. The game's frame function `0x006EDBE0` (name ours) calls that once, right after the frame timer's update ("Look frame time"):
+  ```
+  6edd6b  call   0x6e4390                   ; frame timer
+  6edd70  mov    ecx,edi
+  6edd72  call   0x6e4430                   ; input poll
+  ```
+  `0x006198AE` polls in a loop that keeps the menus running ("Interface manager"). `this+0x00` is set by `SetControllerOff` (`0x00621870`, see "360 Controller option")
+- Open: nothing the plugin needs. The other three callers are not looked at
 
 ### OSInputGlobals mouse state
 
@@ -427,8 +434,8 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   be81a0  ret    0x4
   ```
   13 callers (`call 0xbe8170`): `0x0061F9F2`, `0x0061FA01`, `0x0062773D`, `0x00627746`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E`, `0x0076EF4C`, `0x0076EF59`, `0x0077C24D`, `0x0077C25C`, `0x0077C269`. Outside the poll and the constructor, no other code reads `+0x1B24` or `+0x1B28` directly.
-  The camera look uses `0x0077C24D`/`0x0077C25C`/`0x0077C269` (see "Look input source switch"), only when `IsGamepadMode` is false. `0x0062773D`/`0x00627746` in `0x006275F0` throw their results away: `eax` is not read before `62775d: call 0x619620` or `627767: mov ecx,[esi+0x28]` overwrites it. `0x0076EF4C`/`0x0076EF59` (in `0x0076EF30`) add X and Y times `fMouseSensitivity` to `[this+0x718]`/`[this+0x71C]` with no gamepad check
-- Open: which camera `0x0076EF30` moves (a free or debug camera?). `0x0061F9F2`, `0x0061FA01`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E` are not looked at
+  The camera look uses `0x0077C24D`/`0x0077C25C`/`0x0077C269` (see "Look input source switch"), only when `IsGamepadMode` is false. The cursor code uses `0x0061F9F2`/`0x0061FA01` (see "Cursor active byte"). The interface manager's update `0x006275F0` reads the wheel at `0x00627CC4` and keeps it in `+0x44` (`627cd1: fstp DWORD PTR [esi+0x44]`), but its reads of X and Y at `0x0062773D`/`0x00627746` are thrown away: `eax` is not read before `62775d: call 0x619620` or `627767: mov ecx,[esi+0x28]` overwrites it. `0x0076EF4C`/`0x0076EF59` (in `0x0076EF30`) add X and Y times `fMouseSensitivity` to `[this+0x718]`/`[this+0x71C]` with no gamepad check
+- Open: which camera `0x0076EF30` moves (a free or debug camera?). `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E` are not looked at
 
 ### Mouse button getter
 
@@ -528,7 +535,7 @@ g_OSInputGlobals").
   629b33  sete   cl
   629b36  mov    BYTE PTR ds:0x1075b28,cl
   ```
-  `0x006275F0` (the function holding `0x00627691`) keeps the previous value in `0x01075CE0`. When it changes it shows a message with the value of `sLostController` (`0x00F64EA8`, "The Xbox 360 Controller has been disconnected. Click OK to use the Keyboard/Mouse, ...") if the pad was connected before, else `sControllerOption` (`0x00F64EB4`, "Turn off 360 Controller in the Controls section of the Settings menu to switch back to Keyboard/Mouse."), then calls `0x00621760` with the new value:
+  `0x006275F0`, the interface manager's update (see "Interface manager"), holds `0x00627691`. It keeps the previous value in `0x01075CE0`. When it changes it shows a message with the value of `sLostController` (`0x00F64EA8`, "The Xbox 360 Controller has been disconnected. Click OK to use the Keyboard/Mouse, ...") if the pad was connected before, else `sControllerOption` (`0x00F64EB4`, "Turn off 360 Controller in the Controls section of the Settings menu to switch back to Keyboard/Mouse."), then calls `0x00621760` with the new value:
   ```
   6276b6  mov    cl,BYTE PTR ds:0x1075ce0
   6276bc  cmp    cl,al
@@ -542,12 +549,12 @@ g_OSInputGlobals").
   6276fd  movzx  edx,BYTE PTR ds:0x1075b28
   62770a  call   0x621760                   ; notify menus
   ```
-- Open: which per-frame caller runs `0x006275F0`. It reads `this` from `ecx` and touches `0x01075B24`, which looks like the interface manager, but that is not checked
+- Open: nothing
 
 ### 360 Controller option
 
 - Kind: address
-- Value: `0x01075CAC`, a byte: 1 when the player has set Settings → Controls → "360 Controller" to off. Written only by `0x00621870`, `void __thiscall SetControllerOff(bool off)` (name ours, `this` is `*0x01075B24`), whose only caller is the option's callback `0x0067A4C0`
+- Value: `0x01075CAC`, a byte: 1 when the player has set Settings → Controls → "360 Controller" to off. Written only by `0x00621870`, `void __thiscall SetControllerOff(bool off)` (name ours, `this` is the interface manager), whose only caller is the option's callback `0x0067A4C0`
 - Status: verified
 - Found: 2026-12-20, objdump, `pefile`
 - Evidence: the setter also passes `!off` to the menu notifier and stores `off` in `OSInputGlobals+0x00`, the byte that makes the poll clear `0x011795C0` (see "OSInputGlobals poll"):
