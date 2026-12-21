@@ -17,9 +17,7 @@ default). Finished and tested in game on 2026-12-21; not released yet.
 - The gamepad keeps working as before: left stick up and down zooms, right stick
   moves the map, A fast travels.
 
-Possible next step, not started: a mouse cursor in the other menus. The game has
-its own "cursor active" byte, but about 40 places check it, so it needs an
-investigation first.
+Nothing is in progress. "Ideas for later" lists what could come next.
 
 ## Releasing
 
@@ -38,23 +36,28 @@ a tag `v<version>` on `main`; `release.yml` builds and publishes the zip.
   mode" in `notes/addresses.md`).
 - With `bMapMouse=1`, pressing a keyboard key such as an arrow key while moving
   the mouse on the map counts that frame's movement twice ("Menu gamepad
-  dispatch" in `notes/addresses.md`). The keys do work in
-  gamepad mode (tested), but the extra movement lasts one frame and has not been
-  noticed in game. Left alone on purpose.
+  dispatch" in `notes/addresses.md`). The keys do work in gamepad mode (tested),
+  but the extra movement lasts one frame and has not been noticed in game. Left
+  alone on purpose.
 - On Linux the desktop may accelerate Steam's virtual mouse, which makes fast
   turns go further than slow ones. `docs/steam-input.md` says how to turn it
   off on KDE Plasma.
 - Developed and tested on an exe downgraded with the Fallout Anniversary
-  Patcher. A stock 1.7.0.3 exe has not been compared against it; the hook
-  refuses to patch if its 7 bytes differ, and logs why.
+  Patcher. A stock 1.7.0.3 exe has not been compared against it; each
+  hook refuses to patch if the bytes it replaces differ, and logs why.
 
-## Test in game (repeat after changes to the hook)
+## Test in game (repeat after changes to a hook)
+
+Setup:
 
 1. `scripts/build.sh`, then `scripts/deploy.sh --clear-log`. This also puts
    `fo3_mixed_input.ini` in `Data/FOSE/Plugins` if it isn't there. An INI that
    is already there is kept: add new keys to it by hand (missing keys take
    their defaults).
 2. Start the game with a controller, and the "360 Controller" option on.
+
+The camera:
+
 3. In first person, then in third, move the mouse (or the gyro). The camera
    should turn. The right stick should still turn it, and both at once should
    add up.
@@ -67,20 +70,26 @@ a tag `v<version>` on `main`; `release.yml` builds and publishes the zip.
    same dots per 360 as the computed one.
 7. With `bMouseIgnoreZoom=1`, sit in a chair in first person: a sideways mouse
    movement should turn the view as far as the same one does standing.
+
+The map:
+
 8. Add `[Map]` and `bMapMouse=1` to the INI in the game folder. The log should
    have two `map hook, ...: installed` lines.
-9. On the world map and the local map: the view moves the way the mouse does, and stops
-   at the edges. Zoomed in and out too.
+9. On the world map and the local map: the view moves the way the mouse does, and
+   stops at the edges. Zoomed in and out too.
 10. Left click on a discovered place asks to fast travel; right click asks to set
     the marker. While the question is open the mouse does nothing.
 11. The gamepad still works: left stick up and down zooms, right stick moves the
-    map, A fast travels, X sets the marker. A and X
-    must also work while the mouse or gyro is moving.
+    map, A fast travels, X sets the marker. A and X must also work while the mouse
+    or gyro is moving.
 12. The quest, notes and radio tabs don't react to the mouse. With `bMapMouse=0`
     the map doesn't either.
 
 ## Ideas for later
 
+- A mouse cursor in the other menus. The game has its own switch for it ("Cursor
+  active byte" in `notes/addresses.md`), but about 40 places check it, so it
+  needs an investigation first.
 - Optional checks of the zoom factor in game, with `bTuningLog=1`: in third
   person, unzoomed, it should read 1; after the console command
   `SetCameraFOV 90 90` it should read 1 in first person too.

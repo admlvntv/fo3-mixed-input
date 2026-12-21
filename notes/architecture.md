@@ -1,9 +1,13 @@
 # Architecture
 
 Fallout 3 reads either the right stick or the mouse for the camera, never both.
-The plugin keeps the game in gamepad mode and patches one instruction, at the
-point where the stick and mouse paths of the look code meet. There it adds the
-mouse movement to the stick's.
+The plugin keeps the game in gamepad mode and adds the mouse movement to the
+stick's, in two places:
+
+- **The camera:** one patched instruction, at the point where the stick and mouse
+  paths of the look code meet.
+- **The Pip-Boy map**, only with `bMapMouse=1`: two patched places in the map
+  menu's stick code.
 
 Names in quotes, such as "Look hook site", are entries in `addresses.md`. Why it
 was built this way is in `decisions.md`; known limits and the in-game test steps
@@ -37,12 +41,11 @@ are in `status.md`.
    tuning log and installs the look hook, and the map hooks if `bMapMouse=1`.
 4. **Each hook** checks that the bytes at its place in the game ("Look hook
    site", "Map hook sites") are the expected ones, then replaces them with a jump
-   to its own code. If they differ, it logs
-   that and leaves the game as it was.
+   to its own code. If they differ, it logs that and leaves the game as it was.
 
-## Every frame
+## The camera, every frame
 
-The look code reaches the hook with this frame's X and Y in hand. Outside gamepad
+The look code reaches the look hook with this frame's X and Y in hand. Outside gamepad
 mode the hook does nothing, because the game has already read the mouse. In
 gamepad mode it works out, for each axis:
 
@@ -64,7 +67,14 @@ The hook adds the result to the stick's X and Y and hands back to the game, whic
 applies invert-Y and `fMouseSensitivity` to the sum, as it does to the mouse in
 keyboard mode.
 
-## On the map
+## Tuning log
+
+With `bTuningLog=1`, the look hook also passes each gamepad-mode frame to the tuning
+log. That logs the dots per 360 worked out from the settings, and measures them
+from the player's heading ("Look heading read") on each full turn made with the
+mouse alone.
+
+## The map, while it is open
 
 With `bMapMouse=1`, two hooks sit in the map menu's input handler ("Map hook
 sites"), which only runs its stick code in gamepad mode and while the map is the
@@ -80,10 +90,3 @@ active menu.
 
 The game calls the handler twice in most frames. The mouse is added in the first
 call; after a mouse move the second skips the pan code ("Menu gamepad dispatch").
-
-## Tuning log
-
-With `bTuningLog=1`, the hook also passes each gamepad-mode frame to the tuning
-log. That logs the dots per 360 worked out from the settings, and measures them
-from the player's heading ("Look heading read") on each full turn made with the
-mouse alone.
