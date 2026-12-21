@@ -9,9 +9,8 @@ to https://www.nexusmods.com/fallout3/mods/24913.
 - SHA-256 of the installed 1.7.0.4 exe:
   `c3f97c2255fa041a851c17cf372d69aaadd8694e2dc4230ba556001bbfbd2f3e`
 - The development copy was downgraded with the Fallout Anniversary Patcher. The
-  exe it produced
-  is not byte-identical to stock 1.7.0.3 (it adds a FOSE loader stub); its hash
-  is in `notes/addresses.md`.
+  exe it produced is not byte-identical to stock 1.7.0.3 (it adds a FOSE loader
+  stub); its hash is in `notes/addresses.md`.
 - A Steam update or file verification may restore 1.7.0.4.
 - The German no-gore build of 1.7.0.3 (`0x01070031`) has different addresses in
   FOSE's source, so the plugin rejects it.
@@ -81,9 +80,9 @@ Their `Open` lines stay as they are.
 Optional and off by default, so menus stay controller-driven unless the player
 asks for more.
 
-- Moving the mouse moves the view, with no button held. That suits gyro and trackpads,
-  needs no cursor, and leaves the left button for fast travel. The crosshair in
-  the middle of the map picks the target, as with the stick.
+- Moving the mouse moves the view, with no button held. That suits gyro and
+  trackpads, needs no cursor, and leaves the left button for fast travel. The
+  crosshair in the middle of the map picks the target, as with the stick.
 - The view moves the way the mouse does, like the right stick. The first version
   dragged the map instead, as the mouse does in keyboard mode, and that felt
   inverted in game. A negative `fMapMouseScale` brings it back.
@@ -91,4 +90,4 @@ asks for more.
   its checks and questions stay in place. Those questions are answered with the
   gamepad: no other menu takes the mouse.
 - A mouse cursor for all menus was left out. It may be possible ("Cursor active
-  byte" in `addresses.md`) but touches far more of the game.
+  byte" in `notes/addresses.md`) but touches far more of the game.
