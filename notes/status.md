@@ -41,7 +41,7 @@ branch per group. Proposed next branch: stick scaling.
    chair, the game turns a separate angle and does not apply the zoom factor to
    it, but the look hook still cancelled that factor, so the mouse turned too far
    sideways (seen in game). The hook now skips the correction for X while seated.
-   Still to check in game: that seated and standing now turn the same.
+   Checked in game: fixed.
 4. **Stick scaling** ("Look input source switch"). The formula from the stick to
    the look value, including frame time.
 5. **Input code the plugin does not use.** The other callers of the XInput
@@ -51,6 +51,12 @@ branch per group. Proposed next branch: stick scaling.
 
 Along the way, tidy `Open` lines that hold an answer instead of a question.
 Most of this is disassembly; what needs the game running goes to the maintainer.
+
+## Releases
+
+Released: 1.0.0. Next: 1.0.1, the seated mouse look fix. To release: raise both
+version constants in `src/main.cpp` in a PR, and after it is merged push a tag
+`v<version>` on `main`. `release.yml` builds and publishes the zip.
 
 ## Open pull requests
 

@@ -46,6 +46,7 @@
 - Invert-Y applies to the mouse too.
 - With `bMouseIgnoreZoom=1`, a full turn takes the same mouse counts with no
   weapon and aiming several weapons, scoped or not.
+- Seated in a chair, the mouse no longer turns the view faster than standing.
 
 ## Known limits
 
