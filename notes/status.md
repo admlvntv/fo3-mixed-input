@@ -9,13 +9,11 @@ Last updated: 2026-12-21.
 
 The camera part is finished, tested in game, and released as 1.0.1.
 
-On branch `map-mouse`: optional mouse control of the Pip-Boy map in gamepad
-mode (`bMapMouse`), off by default. Tested in game on 2026-12-21: everything
-worked, but the direction felt inverted. That is now flipped; **the new direction is
-not tested yet** (step 9 below).
+The Pip-Boy map can take the mouse too in gamepad mode (`bMapMouse`, off by
+default). Finished and tested in game on 2026-12-21; not released yet.
 
-- Moving the mouse moves the map, with no button held. Left click fast travels
-  and right click sets the marker, on whatever is under the map's crosshair.
+- Moving the mouse moves the view over the map, with no button held. Left click
+  fast travels and right click sets the marker, at the map's crosshair.
 - The gamepad keeps working as before: left stick up and down zooms, right stick
   moves the map, A fast travels.
 
