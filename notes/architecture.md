@@ -15,6 +15,8 @@ are in `status.md`.
 | --- | --- |
 | `src/main.cpp` | Entry points FOSE calls, and the version check |
 | `src/look_hook.cpp` | The look hook: the patch, the asm stub and the mouse add |
+| `src/map_hook.cpp` | The map hooks, for `bMapMouse`: mouse panning and clicks on the Pip-Boy map |
+| `src/patch.cpp` | Checks the game's bytes and writes a jump over them, for both hooks |
 | `src/zoom.h` | Reads the game's zoom factor, for `bMouseIgnoreZoom` |
 | `src/tuning_log.cpp` | The tuning log, for `bTuningLog` |
 | `src/settings.cpp` | Reads the INI |
@@ -32,9 +34,10 @@ are in `status.md`.
    versions. It refuses to load in the GECK (the editor) or on any runtime other
    than 1.7.0.3.
 3. **`FOSEPlugin_Load`** reads `fo3_mixed_input.ini` next to the DLL, sets up the
-   tuning log and installs the look hook.
-4. **The hook** checks that the 7 bytes at "Look hook site" are the expected
-   ones, then replaces them with a jump to its own code. If they differ, it logs
+   tuning log and installs the look hook, and the map hooks if `bMapMouse=1`.
+4. **Each hook** checks that the bytes at its place in the game ("Look hook
+   site", "Map hook sites") are the expected ones, then replaces them with a jump
+   to its own code. If they differ, it logs
    that and leaves the game as it was.
 
 ## Every frame
@@ -60,6 +63,23 @@ added = mouse counts × fMouseScale / zoom factor + rest from the last frame
 The hook adds the result to the stick's X and Y and hands back to the game, which
 applies invert-Y and `fMouseSensitivity` to the sum, as it does to the mouse in
 keyboard mode.
+
+## On the map
+
+With `bMapMouse=1`, two hooks sit in the map menu's input handler ("Map hook
+sites"), which only runs its stick code in gamepad mode and while the map is the
+active menu.
+
+- **The pan hook** comes after the stick's dead zone. It turns the mouse counts
+  into the stick's units and adds them, so the game moves the map, stops it at the
+  edges and highlights the marker under the crosshair as it does for the stick.
+- **Clicks** are read there too. Left makes the call the game makes for A, right
+  the one it makes for the right mouse button in keyboard mode.
+- **The result hook** keeps mouse movement from counting as "input used". The
+  game ignores all buttons in such a frame, and a gyro moves in almost every one.
+
+The game calls the handler twice in most frames. The mouse is added in the first
+call; after a mouse move the second skips the pan code ("Menu gamepad dispatch").
 
 ## Tuning log
 

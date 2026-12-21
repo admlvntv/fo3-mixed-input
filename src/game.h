@@ -55,4 +55,41 @@ inline constexpr std::uintptr_t kGetHeadingVtableOffset = 0x2BC;
 using GetSitStateFn = int(__thiscall*)(const void* self);
 inline constexpr std::uintptr_t kGetSitStateVtableOffset = 0x214;
 inline constexpr int kSitStateSeated = 4;
+
+// "MapMenu fields": the open tab.
+inline constexpr std::uintptr_t kMapTabOffset = 0x70;
+inline constexpr std::int32_t kMapTabLocal = 0x1C;
+inline constexpr std::int32_t kMapTabWorld = 0x1D;
+
+// "MapMenu input handler": bool __thiscall HandleInput(this, int code, float).
+using MapHandleInputFn = bool(__thiscall*)(void* self, int code, float);
+inline constexpr std::uintptr_t kMapHandleInput = 0x0065FAB0;
+inline constexpr int kMapInputFrame = -1;
+inline constexpr int kMapInputA = 9;
+
+// "MapMenu click handler": void __thiscall HandleClick(this, int id, Tile*).
+using MapHandleClickFn = void(__thiscall*)(void* self, int id, void* tile);
+inline constexpr std::uintptr_t kMapHandleClick = 0x00667730;
+inline constexpr int kMapClickSetMarker = 0x0C;
+
+// "Map stick pan": the game multiplies the stick by 20 and divides it by 32767 to
+// get how far the map moves.
+inline constexpr float kMapStickUnitsPerPixel = 32767.0f / 20.0f;
+
+// "Map hook sites": mov ecx,[esi+0x70]; lea eax,[ecx-0x1c].
+inline constexpr std::uintptr_t kMapPanHookSite = 0x0065FC21;
+inline constexpr std::uintptr_t kMapPanHookReturn = 0x0065FC27;
+inline constexpr std::uintptr_t kMapPanSkip = 0x0065FE29;
+inline constexpr std::uint8_t kMapPanHookOriginal[] = {0x8B, 0x4E, 0x70, 0x8D, 0x41, 0xE4};
+// mov BYTE PTR [esp+0x13],0x1.
+inline constexpr std::uintptr_t kMapResultHookSite = 0x0065FD00;
+inline constexpr std::uintptr_t kMapResultHookReturn = 0x0065FD05;
+inline constexpr std::uint8_t kMapResultHookOriginal[] = {0xC6, 0x44, 0x24, 0x13, 0x01};
+
+// "Mouse button getter": int __thiscall GetMouseButton(this, int button, int query).
+using GetMouseButtonFn = int(__thiscall*)(void* self, int button, int query);
+inline constexpr std::uintptr_t kGetMouseButton = 0x00BE81C0;
+inline constexpr int kMouseButtonLeft = 0;
+inline constexpr int kMouseButtonRight = 1;
+inline constexpr int kMouseButtonPressed = 1;
 }

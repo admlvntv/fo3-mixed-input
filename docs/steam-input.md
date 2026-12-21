@@ -100,7 +100,8 @@ When it is right, set `bTuningLog=0` again.
 | Turns are right unaimed but short while aiming | `bMouseIgnoreZoom` is 0; set it to 1 |
 | Every turn is off by the same factor | Pixels Per 360° does not match your settings; read it again from the tuning log |
 | Mouse or gyro does nothing | The plugin did not load or the hook failed; read `fo3_mixed_input.log` |
-| Menus don't react to the mouse | Expected: menus stay controller-driven |
+| Menus don't react to the mouse | Expected: menus stay controller-driven. The Pip-Boy map is the exception, with `bMapMouse=1` |
+| The map drifts when the controller moves | With `bMapMouse=1` the gyro moves the map too. Use a gyro activator (step 3), or set `bMapMouse=0` |
 
 ## Plugin settings
 

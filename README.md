@@ -15,6 +15,8 @@ buttons, prompts and menus, with gyro or flick stick for aiming.
 - Aiming down the sights doesn't slow the mouse (optional), so one Steam
   "Pixels Per 360°" value is right for every weapon, scoped or not.
 - Menus stay controller-driven and don't move the camera behind them.
+- The Pip-Boy map can also take the mouse (optional, off by default): move it
+  to look around the map, left click to fast travel, right click to set the marker.
 - The game's invert-Y and mouse sensitivity apply to the mouse too.
 - A tuning log measures the dots per 360 for you.
 
@@ -53,6 +55,8 @@ once, at startup.
 | `fMouseScaleX` | `Look` | 1.0 | Multiplies horizontal mouse movement. 0 turns it off |
 | `fMouseScaleY` | `Look` | 1.0 | Multiplies vertical mouse movement. A negative value flips it for the mouse only |
 | `bMouseIgnoreZoom` | `Look` | 1 | 1: aiming down the sights doesn't slow the mouse. 0: it does, as in keyboard mode |
+| `bMapMouse` | `Map` | 0 | 1: the mouse also controls the Pip-Boy's local and world map. Moving it moves the view over the map (no button held), left click fast travels to the place under the crosshair, right click sets the marker there |
+| `fMapMouseScale` | `Map` | 1.0 | How far the view moves per mouse count. A negative value drags the map instead |
 | `bTuningLog` | `Debug` | 0 | 1: writes the dots per 360 to the log, worked out from the settings and measured on each full turn |
 
 With the defaults, Steam's **Pixels Per 360°** is
@@ -100,7 +104,8 @@ a release.
 
 The plugin patches a single instruction in the player's look code, at the point
 where the stick and mouse paths meet. In gamepad mode it adds the mouse's
-movement there. Before it patches anything, the plugin checks that the bytes
+movement there. With `bMapMouse=1` it also patches two places in the map menu's
+stick code. Before it patches anything, the plugin checks that the bytes
 are exactly what it expects. If they differ, it logs that and leaves the game
 alone.
 

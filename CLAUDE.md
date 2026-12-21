@@ -4,8 +4,9 @@ A FOSE plugin (C++, 32-bit) for Fallout 3, exe 1.7.0.3. It keeps the game in
 gamepad mode and adds mouse movement as a second source for the camera look
 axis, so Steam Input can output a virtual controller plus mouse movement (gyro,
 trackpad) at the same time. The game ignores the mouse in gamepad mode; the
-plugin makes it stop ignoring it. Menus stay gamepad-driven. Settings live in an
-INI file.
+plugin makes it stop ignoring it. Menus stay gamepad-driven, except that the
+Pip-Boy map can take the mouse too (`bMapMouse`, off by default). Settings live
+in an INI file.
 
 ## Target
 

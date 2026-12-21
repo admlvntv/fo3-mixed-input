@@ -111,6 +111,17 @@ them.
 - [Actor pitch and heading](#actor-pitch-and-heading)
 - **[Seated heading](#seated-heading)**
 
+**Map menu**
+
+- **[MapMenu input handler](#mapmenu-input-handler)**
+- **[MapMenu fields](#mapmenu-fields)**
+- **[Map stick pan](#map-stick-pan)**
+- **[Map hook sites](#map-hook-sites)**
+- **[MapMenu click handler](#mapmenu-click-handler)**
+- **[Mouse button getter](#mouse-button-getter)**
+- [Menu gamepad dispatch](#menu-gamepad-dispatch)
+- [Cursor active byte](#cursor-active-byte)
+
 # Findings
 
 ## Input imports and their callers
@@ -1377,3 +1388,207 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 - What this means for the plugin: with `bMouseIgnoreZoom=1` the look hook divides the mouse counts by f, because the game multiplies by it. Seated, the game does not do that for X, so dividing made the mouse turn 1/f times as far sideways as standing: 1.36 times where f is 0.733 ("Look turn scale"). The maintainer saw the faster turn in game. The hook therefore reads the sit state and leaves X undivided in state 4. Y is multiplied by f as usual, and is still divided
 - Lead: `vendor/xnvse/nvse/nvse/GameProcess.h:983` (`kSitSleepState_Sitting = 0x4`)
 - Open: nothing the plugin needs
+
+## Map menu
+
+How the Pip-Boy map reads the gamepad, and where the plugin adds the mouse.
+Method: the linear `objdump` of `.text`; vtables found by RTTI name with
+`pefile`. Tile and trait names are from the game's `menus\main\map_menu.xml`
+(in `Fallout - Misc.bsa`). Every entry was checked again on 2026-12-21 with REA
+(Ghidra 12.2) on the same exe, separately from the `objdump` listing.
+
+### MapMenu input handler
+
+- Kind: signature
+- Value: `0x0065FAB0`, `bool __thiscall MapMenu::HandleInput(int code, float)` (name ours), slot `+0x38` of `MapMenu`'s vtable `0x00E06F44`. `code` is -1 for the call made before the buttons are read, 0 for no button, 9 for A. Returns true when it used the input
+- Status: verified
+- Found: 2026-12-21, objdump, `pefile`
+- Evidence: it returns at once unless the map is the active menu (`0x3FF` is `kMenuType_Map`). `0x0061C490` compares against the last entry of the open menu list, so a message box on top blocks it. It then reads the sticks only in gamepad mode:
+  ```
+  65fab4  push   0x3ff
+  65fab9  mov    esi,ecx
+  65fabb  call   0x61c490
+  65fac3  test   al,al
+  65fac5  je     0x65ff7a                   ; return false
+  ...
+  65faf6  call   0x477b00                   ; IsGamepadMode
+  65fafb  test   al,al
+  65fafd  je     0x65fe2a                   ; skip the sticks
+  ```
+  Code 9 on the world map looks for the highlighted marker and clicks it with id `0x16`:
+  ```
+  65fe94  cmp    DWORD PTR [esi+0x70],0x1d
+  65fe98  jne    0x65ff6d
+  ...
+  65fedb  mov    eax,DWORD PTR [esi]
+  65fedd  mov    edx,DWORD PTR [eax+0xc]
+  65fee0  push   ebp                        ; the marker's tile
+  65fee1  push   0x16
+  65fee3  mov    ecx,esi
+  65fee5  call   edx
+  ```
+  Both returns are `ret 0x8`, so two stack arguments. The jump goes through the byte table at `0x0065FFAC`, indexed by `code - 3`: entry 6 (code 9) is 1, and entry 1 of `0x0065FF94` is `0x0065FE94`.
+  Code 9 is the A button. The button reader `0x00622A80` tests the pad's button word `0x01075B14` for `0x1000`, which is `XINPUT_GAMEPAD_A` in `Xinput.h`, and stores 9 (B, `0x2000`, stores `0xA` the same way):
+  ```
+  622ace  mov    esi,0x1000
+  622af8  test   esi,ecx                    ; ecx = [0x1075b14]
+  622afa  je     0x622b08
+  622afc  test   DWORD PTR ds:0x1075b04,esi ; last frame
+  622b02  je     0x623394                   ; newly pressed
+  ...
+  6233a1  mov    DWORD PTR [esp+0x14],0x9
+  ```
+  `0x01075B14` is `wButtons`, 4 bytes into the `XINPUT_STATE` that `XInputGetState` fills at `0x01075B10` (`62766e: push 0x1075b10`, `627691: call 0x7f3746`); `0x01075B04` is the copy from the frame before
+- Lead: `vendor/fose/src/fose/fose/GameMenus.h` (`Unk_0E`, slot `+0x38`; `kMenuType_Map`)
+- Open: nothing the plugin needs
+
+### MapMenu fields
+
+- Kind: offset
+- Value: in `MapMenu`: `+0x70` the current tab, `0x1C` local map, `0x1D` world map, up to `0x20`; `+0x74` the tile of the map being shown; `+0xC4` the marker under the crosshair, or null
+- Status: verified
+- Found: 2026-12-21, objdump
+- Evidence: a click with id `0x1C` to `0x20` stores the id and sets the tab trait to `id - 0x1C`; the layout's `_CurrentTab` is 0 for the local and 1 for the world map:
+  ```
+  66824b  lea    ecx,[ebx-0x1c]             ; ebx = clicked id
+  668252  fild   DWORD PTR [esp+0x1c]
+  ...
+  668272  mov    DWORD PTR [esi+0x70],ebx
+  ```
+  `+0x74` is set when a tab opens, from the local map's tile at `+0x30` or the world map's at `+0x38`: `667289: mov DWORD PTR [ecx+0x74],edx`, `6672ad: mov DWORD PTR [ecx+0x74],eax`.
+  `0x0065E6E0` measures each marker's distance from the middle of the map window. It highlights the nearest one and stores it (`65e946: mov DWORD PTR [esi+0xc4],ebp`), but only a marker closer than half of trait `0xFB0` of the tile at `+0x40` counts (`65e87a`-`65e893`). With none that close it stores null
+- Open: nothing
+
+### Map stick pan
+
+- Kind: address
+- Value: `0x0065FBA8` to `0x0065FD0A` in "MapMenu input handler": the right stick moves the map
+- Status: verified
+- Found: 2026-12-21, objdump, `map_menu.xml`
+- Evidence: axes 7 to 10 of the stick getter `0x00BE7EE0` are `sThumbLX`, `LY`, `RX` and `RY` (`be7f2d`, `be7f40`, `be7f53`, `be7f66`, reading `0x011795A8` to `0x011795AE`). Axis 8, the left stick's Y, zooms at `65fb25`-`65fb9a`. Axes 9 and 10 go to `[esp+0x18]`/`ebx` and `[esp+0x14]`/`edi`, are zeroed inside a dead zone of 8689, and then:
+  ```
+  65fc21  mov    ecx,DWORD PTR [esi+0x70]
+  65fc24  lea    eax,[ecx-0x1c]
+  65fc27  cmp    eax,0x3
+  65fc2a  ja     0x65fe29
+  65fc30  jmp    DWORD PTR [eax*4+0x65ff84] ; 0x1C and 0x1D: 0x65fc37
+  ...
+  65fc42  test   ebx,ebx
+  65fc44  jne    0x65fc85
+  65fc46  test   edi,edi
+  65fc48  jne    0x65fc85
+  ...                                       ; both 0: not dragging
+  65fcac  fild   DWORD PTR [esp+0x18]
+  65fcb4  fmul   QWORD PTR ds:0xe068f0      ; -20.0
+  65fcba  fdiv   QWORD PTR ds:0xdc8dc8      ; 32767.0
+  65fccb  push   0xfee                      ; dragdeltax
+  65fcd0  call   0xbef830                   ; set trait, then back to 0
+  65fcd5  fild   DWORD PTR [esp+0x14]
+  65fcdd  fmul   QWORD PTR ds:0xdce558      ; 20.0
+  65fce3  fdiv   QWORD PTR ds:0xdc8dc8
+  65fcf4  push   0xfef                      ; dragdeltay
+  65fcf9  call   0xbef830
+  65fcfe  mov    ecx,esi
+  65fd00  mov    BYTE PTR [esp+0x13],0x1    ; return true
+  65fd05  call   0x65e6e0                   ; marker under the crosshair
+  ```
+  A full stick therefore moves the map 20 units a frame. In the layout both maps add `dragdeltax`/`dragdeltay` to their position and clamp it at the edges; `0x00BEF830` sets the trait and then sets it to 0, so each call adds once. The game's own mouse drag writes the same two traits, through `0x00BEE190` (`62869d: push 0xfee`, `6286be: push 0xfef`). Tabs `0x1E` and `0x1F` go to `0x0065FD0F`, which scrolls a list with `edi`.
+  The trait names are registered with these numbers in `0x00BEBD10`, whose only caller is `62967c: call 0xbebd10`; the strings at `0x00EA9A5C` and `0x00EA9A50` are "dragdeltax" and "dragdeltay":
+  ```
+  bec66d  push   0xfee
+  bec672  push   0xea9a5c
+  bec681  push   0xfef
+  bec686  push   0xea9a50
+  ```
+- Open: nothing
+
+### Map hook sites
+
+- Kind: address
+- Value: `0x0065FC21` (6 bytes, `8B 4E 70 8D 41 E4`, continue at `0x0065FC27`, or at `0x0065FE29` to skip the pan) and `0x0065FD00` (5 bytes, `C6 44 24 13 01`, continue at `0x0065FD05`)
+- Status: verified
+- Found: 2026-12-21, objdump, `pefile`, runtime log
+- Evidence: confirmed in game on 2026-12-21: the log has `map hook, result: installed at 0x0065FD00`, `map hook, pan: installed at 0x0065FC21` and `map hook: first mouse move: mouse (1, 0), total (-1638, 0)`; the map moved, and both clicks and the gamepad worked. The code is quoted in "Map stick pan". No jump in `.text` lands inside either range, and no 4-byte value in the exe points inside one, so no jump table does either; `0x0065FC21` itself is the target of `65fc19: jne`.
+  The function does `sub esp,0x10` and pushes `esi`, `ebp`, `edi` and `ebx`, so at both sites the arguments are at `[esp+0x24]` (code) and `[esp+0x28]`. `65fe29: pop ebx` followed by `65fe2a: mov ecx,[esp+0x20]` reads the same code. `esi` is the menu.
+  The x87 stack is empty at the first site: the last use, `65fc10: fcomp`, pops the one value `65fbf9: fstp st(1)` left. `eax`, `ecx` and `edx` are not read before they are written. At the second site `ecx` is live (`this` of the next call).
+  The return byte is what makes A work or not. The dispatcher calls the handler with -1 first and skips all buttons for that frame if it returns true (see "Menu gamepad dispatch"), so the second site keeps mouse movement from setting it
+- Open: nothing
+
+### MapMenu click handler
+
+- Kind: signature
+- Value: `0x00667730`, `void __thiscall MapMenu::HandleClick(int id, Tile* tile)`, slot `+0x0C` of the vtable `0x00E06F44`. Id `0x0C` with a null tile asks to set, move or remove the marker on either map, if `+0x74` is set
+- Status: verified
+- Found: 2026-12-21, objdump, `pefile`
+- Evidence: the game makes the same call for the right mouse button in keyboard mode (`666f16`-`666f1c` skip this in gamepad mode):
+  ```
+  666fd8  push   0x1                        ; pressed this frame
+  666fda  push   0x1                        ; right button
+  666fe3  call   0xbe81c0
+  666fe8  test   eax,eax
+  666fea  je     0x66703d
+  ...                                       ; and control 0xE not pressed (0xbe97a0)
+  667006  mov    edx,DWORD PTR [esi]
+  667008  mov    eax,DWORD PTR [edx+0xc]
+  66700b  push   ebx                        ; 0
+  66700c  push   0xc
+  66700e  mov    ecx,esi
+  667010  call   eax
+  ```
+  Id `0x0C` jumps by tab through `0x00668380`, whose first two entries, local and world, are both `0x00667CB1`. That takes the position from the middle of the map window in gamepad mode, and from the cursor otherwise, then shows a message box. Its callback `0x00663B00` sets or removes the marker:
+  ```
+  667cbc  call   0x477b00
+  667cc1  test   al,al
+  667cc3  je     0x667d40                   ; cursor position
+  667cc5  mov    edi,DWORD PTR [ebx+0x28]   ; the clip window
+  ```
+  In the layout id 12 is `MM_ButtonX`, the X button. The function ends in `ret 0x8`
+- Lead: `vendor/fose/src/fose/fose/GameMenus.h` (`HandleClick`)
+- Open: nothing
+
+### Mouse button getter
+
+- Kind: signature
+- Value: `0x00BE81C0`, `int __thiscall OSInputGlobals::GetMouseButton(int button, int query)` (name ours). Button 0 left, 1 right; query 0 is down, 1 pressed this frame
+- Status: verified
+- Found: 2026-12-21, objdump
+- Evidence: it swaps buttons 0 and 1 when `+0x1B4C` is set, then jumps by `query`. Query 1 is `0x00BE8214`: up in last frame's `rgbButtons` (`+0x1B44`) and down in the current ones (`+0x1B30`, see "OSInputGlobals mouse state"):
+  ```
+  be8214  test   BYTE PTR [edx+ecx*1+0x1b44],0x80
+  be821c  jne    0xbe826e
+  be821e  test   BYTE PTR [edx+ecx*1+0x1b30],0x80
+  ```
+  `be8257: ret 0x8`
+- Open: nothing
+
+### Menu gamepad dispatch
+
+- Kind: signature
+- Value: `0x00626070`, `void __thiscall(this, int code)`, `this` is `*0x01075B24`. Sends gamepad input to the menus
+- Status: verified
+- Found: 2026-12-21, objdump
+- Evidence: both callers are in the interface manager's update `0x006275F0`. The first passes 0 (`62881b: push ebx`, `62881e: call 0x626070`), in gamepad mode while "Cursor active byte" is 0. It first calls slot `+0x38` of every visible menu with -1, and returns if one says true. Only then does it read the buttons (`0x00622A80`) and call the active menu again, also when no button is pressed. A released button goes to slot `+0x3C` instead:
+  ```
+  6260f3  push   0xffffffff
+  6260f5  push   ebp
+  6260f6  call   0x6240c0                   ; calls slot +0x38
+  6260fb  test   al,al
+  6260fd  jne    0x6268b5                   ; return
+  ...
+  626196  call   0x622a80                   ; button code to ebx
+  ...
+  626200  push   ebx
+  62620b  push   eax
+  62620e  call   0x6240c0
+  ```
+  The second caller, `0x00628BF5`, runs in a frame where a key the menus use, such as an arrow key, was pressed on the keyboard, and passes that key's code (1 to 4, `0xF` and others). It does not test for gamepad mode. Confirmed in game on 2026-12-21 with the controller active: left and right change the map's tabs, and Page Up and Page Down do the same as the bumpers. In gamepad mode the handler then gets -1 twice in that frame, so the map hook adds the mouse movement twice
+- Open: nothing the plugin needs
+
+### Cursor active byte
+
+- Kind: offset
+- Value: `+0x7D` of the interface manager (`*0x01075B24`). While set, the menu cursor follows the mouse in gamepad mode too
+- Status: verified
+- Found: 2026-12-21, objdump
+- Evidence: the cursor code `0x0061F8C0` leaves early in gamepad mode when it is 0 (unless `0x0062B5D0(1)+0x38` is above 0, `61f90a`), and takes the mouse branch when it is not (`61f99d: cmp [esi+0x7d],bl`, `61f9a0: jne 0x61f9ee`, which calls "Mouse axis getter"). The update `0x006275F0` sets it from `0x00619620` in gamepad mode (`62775d`, `62776c`, `62777a`). Outside gamepad mode it is set to 1 when `+0x0C` is not 1 (`62778b`)
+- Open: which menus `0x00619620` returns true for. A lead for a mouse cursor in other menus; not used by the plugin

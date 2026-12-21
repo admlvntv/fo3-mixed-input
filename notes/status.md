@@ -3,12 +3,23 @@
 Where the work stands, so any session on any machine can pick up from here.
 Update this file at the end of every branch, in that branch's PR.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-21.
 
 ## Where it stands
 
-The plugin is finished: feature-complete, tested in game, and released as 1.0.1.
-No other work is planned.
+The camera part is finished, tested in game, and released as 1.0.1.
+
+The Pip-Boy map can take the mouse too in gamepad mode (`bMapMouse`, off by
+default). Finished and tested in game on 2026-12-21; not released yet.
+
+- Moving the mouse moves the view over the map, with no button held. Left click
+  fast travels and right click sets the marker, at the map's crosshair.
+- The gamepad keeps working as before: left stick up and down zooms, right stick
+  moves the map, A fast travels.
+
+Possible next step, not started: a mouse cursor in the other menus. The game has
+its own "cursor active" byte, but about 40 places check it, so it needs an
+investigation first.
 
 ## Releasing
 
@@ -25,6 +36,11 @@ a tag `v<version>` on `main`; `release.yml` builds and publishes the zip.
   seconds without any. It still starts with the gyro on and the controller on a
   desk; a gyro that keeps moving in the hand would hold it off ("Auto vanity
   mode" in `notes/addresses.md`).
+- With `bMapMouse=1`, pressing a keyboard key such as an arrow key while moving
+  the mouse on the map counts that frame's movement twice ("Menu gamepad
+  dispatch" in `notes/addresses.md`). The keys do work in
+  gamepad mode (tested), but the extra movement lasts one frame and has not been
+  noticed in game. Left alone on purpose.
 - On Linux the desktop may accelerate Steam's virtual mouse, which makes fast
   turns go further than slow ones. `docs/steam-input.md` says how to turn it
   off on KDE Plasma.
@@ -51,6 +67,17 @@ a tag `v<version>` on `main`; `release.yml` builds and publishes the zip.
    same dots per 360 as the computed one.
 7. With `bMouseIgnoreZoom=1`, sit in a chair in first person: a sideways mouse
    movement should turn the view as far as the same one does standing.
+8. Add `[Map]` and `bMapMouse=1` to the INI in the game folder. The log should
+   have two `map hook, ...: installed` lines.
+9. On the world map and the local map: the view moves the way the mouse does, and stops
+   at the edges. Zoomed in and out too.
+10. Left click on a discovered place asks to fast travel; right click asks to set
+    the marker. While the question is open the mouse does nothing.
+11. The gamepad still works: left stick up and down zooms, right stick moves the
+    map, A fast travels, X sets the marker. A and X
+    must also work while the mouse or gyro is moving.
+12. The quest, notes and radio tabs don't react to the mouse. With `bMapMouse=0`
+    the map doesn't either.
 
 ## Ideas for later
 
