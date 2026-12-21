@@ -81,7 +81,9 @@ them.
 - [OSInputGlobals poll](#osinputglobals-poll)
 - **[OSInputGlobals mouse state](#osinputglobals-mouse-state)**
 - [Mouse axis getter](#mouse-axis-getter)
+- **[Mouse button getter](#mouse-button-getter)**
 - [XInput pad state](#xinput-pad-state)
+- [Stick getter](#stick-getter)
 
 **Gamepad mode**
 
@@ -111,6 +113,13 @@ them.
 - [Actor pitch and heading](#actor-pitch-and-heading)
 - **[Seated heading](#seated-heading)**
 
+**Menus**
+
+- [Interface manager](#interface-manager)
+- **[Menu gamepad dispatch](#menu-gamepad-dispatch)**
+- **[Menu button reader](#menu-button-reader)**
+- [Cursor active byte](#cursor-active-byte)
+
 **Map menu**
 
 - **[MapMenu input handler](#mapmenu-input-handler)**
@@ -118,9 +127,6 @@ them.
 - **[Map stick pan](#map-stick-pan)**
 - **[Map hook sites](#map-hook-sites)**
 - **[MapMenu click handler](#mapmenu-click-handler)**
-- **[Mouse button getter](#mouse-button-getter)**
-- [Menu gamepad dispatch](#menu-gamepad-dispatch)
-- [Cursor active byte](#cursor-active-byte)
 
 # Findings
 
@@ -424,25 +430,56 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   The camera look uses `0x0077C24D`/`0x0077C25C`/`0x0077C269` (see "Look input source switch"), only when `IsGamepadMode` is false. `0x0062773D`/`0x00627746` in `0x006275F0` throw their results away: `eax` is not read before `62775d: call 0x619620` or `627767: mov ecx,[esi+0x28]` overwrites it. `0x0076EF4C`/`0x0076EF59` (in `0x0076EF30`) add X and Y times `fMouseSensitivity` to `[this+0x718]`/`[this+0x71C]` with no gamepad check
 - Open: which camera `0x0076EF30` moves (a free or debug camera?). `0x0061F9F2`, `0x0061FA01`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E` are not looked at
 
+### Mouse button getter
+
+- Kind: signature
+- Value: `0x00BE81C0`, `int __thiscall OSInputGlobals::GetMouseButton(int button, int query)` (name ours). Button 0 left, 1 right; query 0 is down, 1 pressed this frame
+- Status: verified
+- Found: 2026-12-21, objdump
+- Evidence: it swaps buttons 0 and 1 when `+0x1B4C` is set, then jumps by `query`. Query 1 is `0x00BE8214`: up in last frame's `rgbButtons` (`+0x1B44`) and down in the current ones (`+0x1B30`, see "OSInputGlobals mouse state"):
+  ```
+  be8214  test   BYTE PTR [edx+ecx*1+0x1b44],0x80
+  be821c  jne    0xbe826e
+  be821e  test   BYTE PTR [edx+ecx*1+0x1b30],0x80
+  ```
+  `be8257: ret 0x8`
+- Open: nothing
+
 ### XInput pad state
 
 - Kind: address
 - Value: `0x011795A0` the current `XINPUT_STATE` of pad 0, `0x011795B0` last frame's copy, `0x011795C0` a byte set to 1 when `XInputGetState` succeeds and `OSInputGlobals+0x00` is 0
 - Status: verified
 - Found: 2026-12-20, objdump, `Xinput.h:194` (`XINPUT_GAMEPAD`: `wButtons`, `bLeftTrigger`, `bRightTrigger`, `sThumbLX`, ...)
-- Evidence: the poll above. A reader of the byte:
-  ```
-  be7f24  cmp    BYTE PTR ds:0x11795c0,0x0
-  be7f2b  je     0xbe7f70
-  be7f2d  movsx  eax,WORD PTR ds:0x11795a8  ; XINPUT_STATE+8 = sThumbLX
-  be7f34  ret    0x8
-  be7f37  cmp    BYTE PTR ds:0x11795c0,0x0
-  be7f3e  je     0xbe7f70
-  be7f40  movsx  eax,WORD PTR ds:0x11795aa  ; sThumbLY
-  ```
-  Other readers of `0x011795C0`: `0x00BE7F4A`, `0x00BE7F5D`, `0x00BE8C30`, `0x00BE92F0`, `0x00BE9392`, `0x00BE95E9`, `0x00BE97BA`, `0x00BE9851`.
-  This byte is not what the look code checks. Gamepad mode is `IsGamepadMode` (`0x00477B00`), which reads `0x01075B28` and `0x01075CAC` (see "Gamepad mode"). It only gates the stick getters at `0x00BE7EE0`, and it reads 0 while the "360 Controller" option is off, because the option also sets `OSInputGlobals+0x00`
+- Evidence: "OSInputGlobals poll" fills all three. The readers of `0x011795C0` are "Stick getter", `0x00BE8C30`, `0x00BE92F0`, `0x00BE9392`, `0x00BE95E9`, `0x00BE97BA`, `0x00BE9851`.
+  This byte is not what the look code checks. Gamepad mode is `IsGamepadMode` (`0x00477B00`), which reads `0x01075B28` and `0x01075CAC` (see "Gamepad mode"). It gates the stick getter, among others, and it reads 0 while the "360 Controller" option is off, because the option also sets `OSInputGlobals+0x00`
 - Open: nothing
+
+### Stick getter
+
+- Kind: signature
+- Value: `0x00BE7EE0`, `int __thiscall OSInputGlobals::GetStickAxis(int pad, int axis)` (name ours). Axes 7 to 10 are `sThumbLX`, `sThumbLY`, `sThumbRX` and `sThumbRY` of XInput pad 0, whatever `pad` is, or 0 while `0x011795C0` is 0 (see "XInput pad state"). Axes 1 to 6 are fields of a DirectInput joystick, picked by `pad`. Any other axis gives 0
+- Status: verified
+- Found: 2026-12-20, objdump, `pefile` (jump table), `Xinput.h:194-209`
+- Evidence:
+  ```
+  be7ee0  mov    eax,DWORD PTR [esp+0x4]    ; pad
+  be7ee4  lea    eax,[eax+eax*4]
+  be7ee7  shl    eax,0x5
+  be7eea  lea    ecx,[eax+ecx*1+0x34]       ; joystick state: this + 0x34 + pad * 0xA0
+  be7eee  mov    eax,DWORD PTR [esp+0x8]    ; axis
+  be7ef2  add    eax,0xffffffff
+  be7ef5  cmp    eax,0x9
+  be7ef8  ja     0xbe7f70                   ; return 0
+  be7efa  jmp    DWORD PTR [eax*4+0xbe7f78]
+  ...
+  be7f24  cmp    BYTE PTR ds:0x11795c0,0x0  ; axis 7
+  be7f2b  je     0xbe7f70
+  be7f2d  movsx  eax,WORD PTR ds:0x11795a8  ; XINPUT_STATE + 8 = sThumbLX
+  be7f34  ret    0x8
+  ```
+  Axes 8, 9 and 10 make the same check and read the next three words: `be7f40: movsx eax,WORD PTR ds:0x11795aa`, `be7f53: movsx eax,WORD PTR ds:0x11795ac`, `be7f66: movsx eax,WORD PTR ds:0x11795ae`. The jump table at `0x00BE7F78` is `be7f01 be7f06 be7f0c be7f12 be7f18 be7f1e be7f24 be7f37 be7f4a be7f5d`
+- Open: nothing the plugin needs
 
 ## Gamepad mode
 
@@ -557,7 +594,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 
 - Kind: address
 - Value: `0x0077BFE8`, in the function at `0x0077B3A0` (name ours: the player look handler; `__thiscall`, `ret 0x10`, `this` kept in `ebp`; callers `0x00695B88`, `0x007868B3`, `0x007889D3`). The function switches on the dword `0x0108D0A0`, the VATS mode (see "VATS mode"); case 0 (`0x0077BFB8`), no VATS, is the look code for first and third person alike. There it calls `IsGamepadMode` and takes either the right stick or the mouse, never both:
-  - gamepad mode: right stick via `0x00BE7EE0` (axis 9 `sThumbRX`, axis 10 `sThumbRY`), scaled by `iXenonHorizLookAccel`, `iXenonVertLookAccel`, `fXenonHorizLookSpeed`, `fXenonVertLookSpeed`, `fXenonMinLookSpeed`
+  - gamepad mode: right stick, axes 9 and 10 of "Stick getter", scaled by `iXenonHorizLookAccel`, `iXenonVertLookAccel`, `fXenonHorizLookSpeed`, `fXenonVertLookSpeed`, `fXenonMinLookSpeed`
   - otherwise: `GetMouseAxis` 1, 2, 3 at `0x0077C24D`, `0x0077C25C`, `0x0077C269`, raw counts
 - Status: verified
 - Found: 2026-12-20, objdump, `pefile`
@@ -606,7 +643,6 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77c28c  je     0x77c29e
   77c28e  xor    esi,esi                    ; look disabled: zero all
   ```
-  Stick getter jump table at `0x00BE7F78` (read with `pefile`): `be7f01 be7f06 be7f0c be7f12 be7f18 be7f1e be7f24 be7f37 be7f4a be7f5d` for axes 1–10. Axis 9 → `be7f53: movsx eax,WORD PTR ds:0x11795ac`, axis 10 → `be7f66: movsx eax,WORD PTR ds:0x11795ae`; `0x011795A0` is the `XINPUT_STATE`, so `+0xC` and `+0xE` are `Gamepad.sThumbRX`/`sThumbRY` (`Xinput.h:194-209`). Both return 0 unless `0x011795C0` is set.
   Look-switch table at `0x0077C670`: `['0x77bfb8', '0x77b55e', '0x77b55e', '0x77b55e', '0x77b3c8']`.
   Settings (initialiser: name string, `Setting` object): `cf8fa2 push 0xe18d00 "bInvertYValues:Controls"`, `mov ecx,0x107bccc`; `cf8e5a push 0xe18c20 "fMouseSensitivity:Controls"`, `mov ecx,0x107bcdc`; `cf92d2 push 0xe18f24 "iXenonHorizLookAccel:Controls"`, `mov ecx,0x107bd00`; `cf92f2 push 0xe18f44 "iXenonVertLookAccel:Controls"`, `mov ecx,0x107bb24`; `cf924a push 0xe18ec8 "fXenonMinLookSpeed:Controls"`, `mov ecx,0x107bab8`; `cf927a push 0xe18ee4 "fXenonHorizLookSpeed:Controls"`, `mov ecx,0x107bbac`; `cf92aa push 0xe18f04 "fXenonVertLookSpeed:Controls"`, `mov ecx,0x107bb3c`. The look code reads each value at object `+0x4`
 - Open: nothing. The stick's scaling is in "Stick scaling"
@@ -1389,6 +1425,90 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 - Lead: `vendor/xnvse/nvse/nvse/GameProcess.h:983` (`kSitSleepState_Sitting = 0x4`)
 - Open: nothing the plugin needs
 
+## Menus
+
+How the game updates its menus and sends them gamepad input. This applies to
+every menu; the map's own code is in the next section. Method: the linear
+`objdump` of `.text`.
+
+### Interface manager
+
+- Kind: address
+- Value: `0x01075B24`, a pointer to the interface manager, the object that updates the menus and the cursor. The object is 0x554 bytes. Its update, once a frame, is `0x006275F0` (`__thiscall`, no stack arguments)
+- Status: verified
+- Found: 2026-12-21, objdump
+- Evidence: the object is created, its constructor is `0x006218A0`, and the pointer stored:
+  ```
+  629b46  push   0x554
+  629b50  call   0x86b930                   ; alloc
+  629b61  mov    ecx,eax
+  629b63  call   0x6218a0                   ; constructor
+  629b76  mov    DWORD PTR ds:0x1075b24,ecx
+  ```
+  The update is reached through `0x00619230`, which the game's frame function `0x006EDBE0` calls at `6edf7b` or `6ee09d`:
+  ```
+  619230  mov    ecx,DWORD PTR ds:0x1075b24
+  619236  test   ecx,ecx
+  619238  je     0x619244                   ; return
+  61923a  cmp    BYTE PTR [ecx],0x0
+  61923d  je     0x619244
+  61923f  jmp    0x6275f0
+  ```
+  The only direct call, `0x006198D6`, is in a loop that handles Windows messages, polls the input and updates the menus until `0x00F6A35D` is no longer `0xFF`
+- Lead: `vendor/fose/src/fose/fose/GameInterface.cpp:38` (`g_interfaceManager`)
+- Open: nothing the plugin needs
+
+### Menu gamepad dispatch
+
+- Kind: signature
+- Value: `0x00626070`, `void __thiscall(this, int code)`, `this` is the interface manager. Sends gamepad input to the menus
+- Status: verified
+- Found: 2026-12-21, objdump
+- Evidence: both callers are in the interface manager's update. The first passes 0 (`62881b: push ebx`, `62881e: call 0x626070`), in gamepad mode while "Cursor active byte" is 0. It first calls slot `+0x38` of every visible menu with -1, and returns if one says true. Only then does it read the buttons ("Menu button reader") and call the active menu again, also when no button is pressed. A released button goes to slot `+0x3C` instead:
+  ```
+  6260f3  push   0xffffffff
+  6260f5  push   ebp
+  6260f6  call   0x6240c0                   ; calls slot +0x38
+  6260fb  test   al,al
+  6260fd  jne    0x6268b5                   ; return
+  ...
+  626196  call   0x622a80                   ; button code to ebx
+  ...
+  626200  push   ebx
+  62620b  push   eax
+  62620e  call   0x6240c0
+  ```
+  The second caller, `0x00628BF5`, runs in a frame where a key the menus use, such as an arrow key, was pressed on the keyboard, and passes that key's code (1 to 4, `0xF` and others). It does not test for gamepad mode. Confirmed in game on 2026-12-21 with the controller active: left and right change the map's tabs, and Page Up and Page Down do the same as the bumpers. In gamepad mode the handler then gets -1 twice in that frame, so the map hook adds the mouse movement twice
+- Open: nothing the plugin needs
+
+### Menu button reader
+
+- Kind: signature
+- Value: `0x00622A80`, `int __thiscall(this, ...)`, three stack arguments, `this` is the interface manager. Returns the menu code of a gamepad button, or 0 when none was pressed or released: 9 is A, `0xA` is B. It works on the interface manager's own copy of the pad state: `0x01075B10` is the current `XINPUT_STATE`, `0x01075B00` the one from the frame before
+- Status: verified (the codes for A and B, and the pad state)
+- Found: 2026-12-21, objdump, `Xinput.h` (`XINPUT_GAMEPAD_A` is `0x1000`, `XINPUT_GAMEPAD_B` is `0x2000`)
+- Evidence: `0x01075B14` is `wButtons`, 4 bytes into the current state, and `0x01075B04` is the older copy:
+  ```
+  622ace  mov    esi,0x1000                 ; A
+  622af8  test   esi,ecx                    ; ecx = [0x1075b14]
+  622afa  je     0x622b08
+  622afc  test   DWORD PTR ds:0x1075b04,esi ; last frame
+  622b02  je     0x623394                   ; newly pressed
+  ...
+  6233a1  mov    DWORD PTR [esp+0x14],0x9
+  ```
+  B is tested against `0x2000` (`622b39: and edx,0x2000` on the current state, `622b43: and eax,0x2000` on the older one) and stores `0xA` (`622b57: mov DWORD PTR [esp+0x14],0xa`). The interface manager's update fills the states: `627658: mov ecx,DWORD PTR ds:0x1075b14`, `627680: mov DWORD PTR ds:0x1075b04,ecx`, then `62766e: push 0x1075b10` for `627691: call 0x7f3746` (`XInputGetState`)
+- Open: the three arguments, and the codes of the other buttons. Not needed by the plugin
+
+### Cursor active byte
+
+- Kind: offset
+- Value: `+0x7D` of the interface manager. While set, the menu cursor follows the mouse in gamepad mode too
+- Status: verified
+- Found: 2026-12-21, objdump
+- Evidence: the cursor code `0x0061F8C0` leaves early in gamepad mode when it is 0 (unless `0x0062B5D0(1)+0x38` is above 0, `61f90a`), and takes the mouse branch when it is not (`61f99d: cmp [esi+0x7d],bl`, `61f9a0: jne 0x61f9ee`, which calls "Mouse axis getter"). The update `0x006275F0` sets it from `0x00619620` in gamepad mode (`62775d`, `62776c`, `62777a`). Outside gamepad mode it is set to 1 when `+0x0C` is not 1 (`62778b`)
+- Open: which menus `0x00619620` returns true for. A lead for a mouse cursor in other menus; not used by the plugin
+
 ## Map menu
 
 How the Pip-Boy map reads the gamepad, and where the plugin adds the mouse.
@@ -1400,7 +1520,7 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
 ### MapMenu input handler
 
 - Kind: signature
-- Value: `0x0065FAB0`, `bool __thiscall MapMenu::HandleInput(int code, float)` (name ours), slot `+0x38` of `MapMenu`'s vtable `0x00E06F44`. `code` is -1 for the call made before the buttons are read, 0 for no button, 9 for A. Returns true when it used the input
+- Value: `0x0065FAB0`, `bool __thiscall MapMenu::HandleInput(int code, float)` (name ours), slot `+0x38` of `MapMenu`'s vtable `0x00E06F44`. `code` is -1 for the call made before the buttons are read, 0 for no button, 9 for A ("Menu button reader"). Returns true when it used the input
 - Status: verified
 - Found: 2026-12-21, objdump, `pefile`
 - Evidence: it returns at once unless the map is the active menu (`0x3FF` is `kMenuType_Map`). `0x0061C490` compares against the last entry of the open menu list, so a message box on top blocks it. It then reads the sticks only in gamepad mode:
@@ -1428,17 +1548,6 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   65fee5  call   edx
   ```
   Both returns are `ret 0x8`, so two stack arguments. The jump goes through the byte table at `0x0065FFAC`, indexed by `code - 3`: entry 6 (code 9) is 1, and entry 1 of `0x0065FF94` is `0x0065FE94`.
-  Code 9 is the A button. The button reader `0x00622A80` tests the pad's button word `0x01075B14` for `0x1000`, which is `XINPUT_GAMEPAD_A` in `Xinput.h`, and stores 9 (B, `0x2000`, stores `0xA` the same way):
-  ```
-  622ace  mov    esi,0x1000
-  622af8  test   esi,ecx                    ; ecx = [0x1075b14]
-  622afa  je     0x622b08
-  622afc  test   DWORD PTR ds:0x1075b04,esi ; last frame
-  622b02  je     0x623394                   ; newly pressed
-  ...
-  6233a1  mov    DWORD PTR [esp+0x14],0x9
-  ```
-  `0x01075B14` is `wButtons`, 4 bytes into the `XINPUT_STATE` that `XInputGetState` fills at `0x01075B10` (`62766e: push 0x1075b10`, `627691: call 0x7f3746`); `0x01075B04` is the copy from the frame before
 - Lead: `vendor/fose/src/fose/fose/GameMenus.h` (`Unk_0E`, slot `+0x38`; `kMenuType_Map`)
 - Open: nothing the plugin needs
 
@@ -1465,7 +1574,7 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
 - Value: `0x0065FBA8` to `0x0065FD0A` in "MapMenu input handler": the right stick moves the map
 - Status: verified
 - Found: 2026-12-21, objdump, `map_menu.xml`
-- Evidence: axes 7 to 10 of the stick getter `0x00BE7EE0` are `sThumbLX`, `LY`, `RX` and `RY` (`be7f2d`, `be7f40`, `be7f53`, `be7f66`, reading `0x011795A8` to `0x011795AE`). Axis 8, the left stick's Y, zooms at `65fb25`-`65fb9a`. Axes 9 and 10 go to `[esp+0x18]`/`ebx` and `[esp+0x14]`/`edi`, are zeroed inside a dead zone of 8689, and then:
+- Evidence: the sticks are read with "Stick getter". Axis 8, the left stick's Y, zooms at `65fb25`-`65fb9a`. Axes 9 and 10, the right stick, go to `[esp+0x18]`/`ebx` and `[esp+0x14]`/`edi`, are zeroed inside a dead zone of 8689, and then:
   ```
   65fc21  mov    ecx,DWORD PTR [esi+0x70]
   65fc24  lea    eax,[ecx-0x1c]
@@ -1545,50 +1654,3 @@ Method: the linear `objdump` of `.text`; vtables found by RTTI name with
   In the layout id 12 is `MM_ButtonX`, the X button. The function ends in `ret 0x8`
 - Lead: `vendor/fose/src/fose/fose/GameMenus.h` (`HandleClick`)
 - Open: nothing
-
-### Mouse button getter
-
-- Kind: signature
-- Value: `0x00BE81C0`, `int __thiscall OSInputGlobals::GetMouseButton(int button, int query)` (name ours). Button 0 left, 1 right; query 0 is down, 1 pressed this frame
-- Status: verified
-- Found: 2026-12-21, objdump
-- Evidence: it swaps buttons 0 and 1 when `+0x1B4C` is set, then jumps by `query`. Query 1 is `0x00BE8214`: up in last frame's `rgbButtons` (`+0x1B44`) and down in the current ones (`+0x1B30`, see "OSInputGlobals mouse state"):
-  ```
-  be8214  test   BYTE PTR [edx+ecx*1+0x1b44],0x80
-  be821c  jne    0xbe826e
-  be821e  test   BYTE PTR [edx+ecx*1+0x1b30],0x80
-  ```
-  `be8257: ret 0x8`
-- Open: nothing
-
-### Menu gamepad dispatch
-
-- Kind: signature
-- Value: `0x00626070`, `void __thiscall(this, int code)`, `this` is `*0x01075B24`. Sends gamepad input to the menus
-- Status: verified
-- Found: 2026-12-21, objdump
-- Evidence: both callers are in the interface manager's update `0x006275F0`. The first passes 0 (`62881b: push ebx`, `62881e: call 0x626070`), in gamepad mode while "Cursor active byte" is 0. It first calls slot `+0x38` of every visible menu with -1, and returns if one says true. Only then does it read the buttons (`0x00622A80`) and call the active menu again, also when no button is pressed. A released button goes to slot `+0x3C` instead:
-  ```
-  6260f3  push   0xffffffff
-  6260f5  push   ebp
-  6260f6  call   0x6240c0                   ; calls slot +0x38
-  6260fb  test   al,al
-  6260fd  jne    0x6268b5                   ; return
-  ...
-  626196  call   0x622a80                   ; button code to ebx
-  ...
-  626200  push   ebx
-  62620b  push   eax
-  62620e  call   0x6240c0
-  ```
-  The second caller, `0x00628BF5`, runs in a frame where a key the menus use, such as an arrow key, was pressed on the keyboard, and passes that key's code (1 to 4, `0xF` and others). It does not test for gamepad mode. Confirmed in game on 2026-12-21 with the controller active: left and right change the map's tabs, and Page Up and Page Down do the same as the bumpers. In gamepad mode the handler then gets -1 twice in that frame, so the map hook adds the mouse movement twice
-- Open: nothing the plugin needs
-
-### Cursor active byte
-
-- Kind: offset
-- Value: `+0x7D` of the interface manager (`*0x01075B24`). While set, the menu cursor follows the mouse in gamepad mode too
-- Status: verified
-- Found: 2026-12-21, objdump
-- Evidence: the cursor code `0x0061F8C0` leaves early in gamepad mode when it is 0 (unless `0x0062B5D0(1)+0x38` is above 0, `61f90a`), and takes the mouse branch when it is not (`61f99d: cmp [esi+0x7d],bl`, `61f9a0: jne 0x61f9ee`, which calls "Mouse axis getter"). The update `0x006275F0` sets it from `0x00619620` in gamepad mode (`62775d`, `62776c`, `62777a`). Outside gamepad mode it is set to 1 when `+0x0C` is not 1 (`62778b`)
-- Open: which menus `0x00619620` returns true for. A lead for a mouse cursor in other menus; not used by the plugin
