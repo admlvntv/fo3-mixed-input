@@ -22,7 +22,8 @@ relies on is documented and nothing is left as a magic value.
 
 The goal is an answer with evidence for each `Open` line in
 `notes/addresses.md`, starting with what the plugin's own code touches. One
-branch per group. Proposed next branch: stick scaling.
+branch per group. Proposed next branch: decide with the maintainer how far to go
+with group 5, the only one left.
 
 1. **Zoom factor** ("Look turn scale"). Done: the current field of view divided
    by the `fDefaultWorldFOV` setting. Optional checks in game, with
@@ -42,8 +43,11 @@ branch per group. Proposed next branch: stick scaling.
    it, but the look hook still cancelled that factor, so the mouse turned too far
    sideways (seen in game). The hook now skips the correction for X while seated.
    Checked in game: fixed.
-4. **Stick scaling** ("Look input source switch"). The formula from the stick to
-   the look value, including frame time.
+4. **Stick scaling** ("Stick scaling", "Look frame time"). Done: the whole
+   formula, checked against the game's code in an emulator. The game cuts the
+   stick's turn to a whole number every frame and loses the rest, so a slightly
+   pushed stick turns slower than its settings say. The plugin leaves that alone;
+   it already carries the mouse's fractions over.
 5. **Input code the plugin does not use.** The other callers of the XInput
    imports, the mouse axis getter, `IsGamepadMode` and the input poll, the
    joystick fields, and the INI name of the 360 Controller option. Lowest
