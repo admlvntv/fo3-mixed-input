@@ -22,13 +22,12 @@ relies on is documented and nothing is left as a magic value.
 
 The goal is an answer with evidence for each `Open` line in
 `notes/addresses.md`, starting with what the plugin's own code touches. One
-branch per group. Proposed first branch: the zoom factor.
+branch per group. Proposed next branch: the camera states.
 
-1. **Zoom factor** ("Look turn scale"). What the two floats and the object
-   behind the factor are. Lead, unchecked: 75 divided by the current field of
-   view (55/75 and 25/75 fit the values seen). Then name `kTurnScaleA`,
-   `kTurnScaleObjectPtr` and `kTurnScaleBOffset` in `src/game.h` after what they
-   are, and say whether the field of view setting matters.
+1. **Zoom factor** ("Look turn scale"). Done: the current field of view divided
+   by the `fDefaultWorldFOV` setting. Optional checks in game, with
+   `bTuningLog=1`: in third person, unzoomed, the zoom factor should read 1; after
+   the console command `SetCameraFOV 90 90` it should read 1 in first person too.
 2. **Camera states** ("Look input source switch", "Look rotation apply", "Look
    hook site", "Hold-to-orbit look flags"). What the cases of the look handler's
    switch mean, what control 13 is, and when the second look branch runs.
