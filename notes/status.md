@@ -12,6 +12,9 @@ mouse movement (Steam Input gyro, flick stick, trackpad) to the right stick's
 camera look, with one dots per 360 for every weapon, aiming or not. The README
 is the entry point for players; `docs/steam-input.md` is the setup guide.
 
+The source comments explain the asm stub, the patch bytes and the terms used, for
+readers new to the code.
+
 **Next step:** none planned. See the ideas below.
 
 ## Open pull requests
