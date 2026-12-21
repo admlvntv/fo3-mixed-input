@@ -33,13 +33,17 @@ inline constexpr std::uintptr_t kInvertYValue = 0x0107BCD0;
 // multiplies X and Y by.
 inline constexpr std::uintptr_t kMouseSensitivityValue = 0x0107BCE0;
 
-// "Look turn scale": the turn is also multiplied by f = b / a when a > b, else 1,
-// where a is the float at kTurnScaleA and b the float at kTurnScaleBOffset in
-// the object *kTurnScaleObjectPtr. f changes with zoom. What a and b are is not
-// known, hence the names; field-of-view values would fit, but that is unchecked.
-inline constexpr std::uintptr_t kTurnScaleA = 0x0116DA00;
-inline constexpr std::uintptr_t kTurnScaleObjectPtr = 0x0107A224;
-inline constexpr std::uintptr_t kTurnScaleBOffset = 0xBC;
+// "Look turn scale": the turn is also multiplied by f = current / world when the
+// current field of view (FOV) is below the world setting, else by 1. The current
+// one is the FOV last set on the world scene graph. In first person that is the
+// arms and weapon's, so f is below 1 even unzoomed with the usual settings.
+//
+// "Field of view settings": the fDefaultWorldFOV value (float, degrees).
+inline constexpr std::uintptr_t kDefaultWorldFovValue = 0x0116DA00;
+// "SceneGraph current field of view": SceneGraph*, and its current FOV (float,
+// degrees).
+inline constexpr std::uintptr_t kWorldSceneGraphPtr = 0x0107A224;
+inline constexpr std::uintptr_t kSceneGraphFovOffset = 0xBC;
 
 // "Look heading read": float __thiscall GetHeading(this, int), vtable slot of
 // the look handler's this (ebp at kLookHookSite). The look code passes 0.
