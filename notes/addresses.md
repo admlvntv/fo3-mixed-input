@@ -1181,7 +1181,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 - Kind: offset
 - Value: the float at `+0x640` in the player: how far, in radians, the player looks to the side of the way the seat faces. In sit state 4 the look code adds X × `fMouseSensitivity` to it and clamps it to ±π/2, and does not turn the heading field `+0x28`. The zoom factor f is not applied to X here
 - Sit state: vtable `+0x214`, `0x0070C8C0`, returns `[this+0x19C]`. 4 is seated: the console command `GetSitting` (entry `0x00F56450`) returns 3 for it
-- Status: verified (disassembly); not checked in game
+- Status: verified (disassembly; in game on 2026-12-20, that the uncorrected mouse turned faster seated than standing)
 - Found: 2026-12-20, objdump, `pefile` (constants, command table)
 - Evidence:
   ```
@@ -1204,6 +1204,6 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   76d275  call   0x475910                   ; wrap
   ```
   `GetSitting`, `0x0050F9D0`: `50f9fc: call edx` (vtable `+0x214`), `50fa08: jmp DWORD PTR [eax*4+0x50fa5c]` after subtracting 1; the table (`pefile`) sends state 4 to `0x0050FA15`, which adds 1 three times
-- What this means for the plugin: with `bMouseIgnoreZoom=1` the look hook divides mouse X by f, expecting the game to multiply by it. Seated, the game does not, so the mouse turns 1/f times as far sideways as it does standing. In first person f can be 0.733 unzoomed ("Look turn scale"), which would make it 1.36 times. Up and down is right, because Y is multiplied by f as usual
+- What this means for the plugin: with `bMouseIgnoreZoom=1` the look hook divides the mouse counts by f, because the game multiplies by it. Seated, the game does not do that for X, so dividing made the mouse turn 1/f times as far sideways as standing: 1.36 times where f is 0.733 ("Look turn scale"). The maintainer saw the faster turn in game. The hook therefore reads the sit state and leaves X undivided in state 4. Y is multiplied by f as usual, and is still divided
 - Lead: `vendor/xnvse/nvse/nvse/GameProcess.h:983` (`kSitSleepState_Sitting = 0x4`)
-- Open: what f is while seated in game, and so whether the difference shows
+- Open: the fix has not been checked in game
