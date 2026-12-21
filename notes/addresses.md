@@ -3,8 +3,7 @@
 Every memory address, struct offset and function signature the plugin uses has an
 entry here. Nothing goes into `src/` without one.
 
-All entries are for `Fallout3.exe` 1.7.0.3. Record the hash of the analysed exe
-here before adding the first entry:
+All entries are for `Fallout3.exe` 1.7.0.3, this exact file:
 
 - Exe SHA-256: `03cf5ada02fcf789fcf4639e05127d545ff3f69363b926709b8f0c3f8ad29107`
   (15,038,976 bytes, PE TimeDateStamp `0x4A40F18B`). Recorded 2026-12-20 with
@@ -55,6 +54,62 @@ Copy this block. Group entries under one `##` section per question.
 - Lead: <vendor file:line, if one pointed here>
 - Open: <what is still unknown>
 ```
+
+## Index
+
+Entries in **bold** are the ones `src/` relies on. The rest map the code around
+them.
+
+**Input imports and their callers**
+
+- [DirectInput8Create IAT slot](#directinput8create-iat-slot)
+- [DirectInput8Create thunk](#directinput8create-thunk)
+- [DirectInput8Create call site](#directinput8create-call-site)
+- [XInput imports](#xinput-imports)
+- [XInputGetState callers](#xinputgetstate-callers)
+- [XInputSetState callers](#xinputsetstate-callers)
+
+**Input globals object**
+
+- **[g_OSInputGlobals](#g_osinputglobals)**
+- [OSInputGlobals constructor](#osinputglobals-constructor)
+- [OSInputGlobals device fields](#osinputglobals-device-fields)
+- [Controls settings next to g_OSInputGlobals](#controls-settings-next-to-g_osinputglobals)
+
+**Per-frame input poll**
+
+- [OSInputGlobals poll](#osinputglobals-poll)
+- **[OSInputGlobals mouse state](#osinputglobals-mouse-state)**
+- [Mouse axis getter](#mouse-axis-getter)
+- [XInput pad state](#xinput-pad-state)
+
+**Gamepad mode**
+
+- **[IsGamepadMode](#isgamepadmode)**
+- [Pad connected byte](#pad-connected-byte)
+- [360 Controller option](#360-controller-option)
+
+**Camera look**
+
+- **[Look input source switch](#look-input-source-switch)**
+- [Stick scaling](#stick-scaling)
+- [Look frame time](#look-frame-time)
+- [VATS mode](#vats-mode)
+- [Look code skip flags](#look-code-skip-flags)
+- **[Look rotation apply](#look-rotation-apply)**
+- **[Look hook site](#look-hook-site)**
+- **[Look hook floating-point state](#look-hook-floating-point-state)**
+- [Hold-to-orbit look flags](#hold-to-orbit-look-flags)
+- [Auto vanity mode](#auto-vanity-mode)
+- [Control names](#control-names)
+- [Actor fade state](#actor-fade-state)
+- **[Look turn scale](#look-turn-scale)**
+- **[Field of view settings](#field-of-view-settings)**
+- **[SceneGraph current field of view](#scenegraph-current-field-of-view)**
+- [Player field of view](#player-field-of-view)
+- **[Look heading read](#look-heading-read)**
+- [Actor pitch and heading](#actor-pitch-and-heading)
+- **[Seated heading](#seated-heading)**
 
 # Findings
 
@@ -107,8 +162,9 @@ be missed, but neither found any `mov` that reads these IAT slots.
   be9ed3  mov    WORD PTR [esi+0x1b92],bx
   be9eda  call   0xc21cb0                   ; DirectInput8Create thunk
   ```
-  Argument order follows the SDK declaration (`.toolchain/winsdk/sdk/include/um/dinput.h:2697`): `DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID riidltf, LPVOID *ppvOut, LPUNKNOWN punkOuter)`. The 16 bytes at `0x00EB9A44` are `308079bf3a48a24daa995d64ed369700`, which is `IID_IDirectInput8A` `{BF798030-483A-4DA2-AA99-5D64ED369700}` (`dinput.h:78`)
-- Open: nothing. Answered in "Input globals object": `0x00BE9E80` is the `OSInputGlobals` constructor, `this+0x08` holds the `IDirectInput8A*`, and the byte `0x011795CC` is the value of the `bUse Joystick:Controls` setting
+  Argument order follows the SDK declaration (`.toolchain/winsdk/sdk/include/um/dinput.h:2697`): `DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID riidltf, LPVOID *ppvOut, LPUNKNOWN punkOuter)`. The 16 bytes at `0x00EB9A44` are `308079bf3a48a24daa995d64ed369700`, which is `IID_IDirectInput8A` `{BF798030-483A-4DA2-AA99-5D64ED369700}` (`dinput.h:78`).
+  From "Input globals object": `0x00BE9E80` is the `OSInputGlobals` constructor, `this+0x08` holds the `IDirectInput8A*`, and the byte `0x011795CC` is the value of the `bUse Joystick:Controls` setting
+- Open: nothing
 
 ### XInput imports
 
@@ -125,8 +181,9 @@ be missed, but neither found any `mov` that reads these IAT slots.
 - Value: five call sites of the `0x007F3746` thunk: `0x00627691`, `0x00629B2C`, `0x0067F9EA`, `0x006F3E75`, `0x00BE9007`
 - Status: verified
 - Found: 2026-12-20, objdump, REA `xrefs`
-- Evidence: REA `xrefs 0x7f3746` → `["0x627691","0x629b2c","0x67f9ea","0x6f3e75","0xbe9007"]`. objdump: `627691: call 0x7f3746`, `629b2c: call 0x7f3746`, `67f9ea: call 0x7f3746`, `6f3e75: call 0x7f3746`, `be9007: call 0x7f3746`
-- Open: what each one does. `0x00BE9007` sits next to the DirectInput code at `0x00BE9E80`, so it is probably the main gamepad poll. The four in `0x006xxxxx` are not yet identified
+- Evidence: REA `xrefs 0x7f3746` → `["0x627691","0x629b2c","0x67f9ea","0x6f3e75","0xbe9007"]`. objdump: `627691: call 0x7f3746`, `629b2c: call 0x7f3746`, `67f9ea: call 0x7f3746`, `6f3e75: call 0x7f3746`, `be9007: call 0x7f3746`.
+  `0x00BE9007` is in the input poll (see "OSInputGlobals poll"). `0x00627691` and `0x00629B2C` set the pad-connected byte (see "Pad connected byte")
+- Open: what `0x0067F9EA` and `0x006F3E75` do
 
 ### XInputSetState callers
 
@@ -324,8 +381,9 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
 - Value: in `OSInputGlobals`: `+0x1B24` current `DIMOUSESTATE2` (`lX` `+0x1B24`, `lY` `+0x1B28`, `lZ` `+0x1B2C`, `rgbButtons[8]` `+0x1B30`), `+0x1B38` last frame's copy. Keyboard: `+0x18F8` current 256-byte state, `+0x19F8` last
 - Status: verified
 - Found: 2026-12-20, objdump, `dinput.h:2004` (`DIMOUSESTATE2` = `lX`, `lY`, `lZ`, `rgbButtons[8]`, 0x14 bytes)
-- Evidence: the `GetDeviceState(0x14, this+0x1B24)` call above, and the 5-dword copy from `+0x1B24` to `+0x1B38` at `be90ff`–`be9134`. Keyboard: `be909d: lea edi,[esi+0x18f8]`, `be90a3: lea eax,[esi+0x19f8]`, `be90ab: call 0xbffa60` (copy 0x100), then `GetDeviceState(0x100, edi)`
-- Open: these are relative deltas only if the device is in relative axis mode. The data format at `0x00EB960C` has `dwFlags` 2 (`DIDF_RELAXIS`, `dinput.h:626`), so they should be, and a runtime log confirms it: on 2026-12-20, in gamepad mode, the look hook logged `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`, small per-frame values that read as deltas, not positions. In game, the camera turned with the mouse and did not jump
+- Evidence: the `GetDeviceState(0x14, this+0x1B24)` call above, and the 5-dword copy from `+0x1B24` to `+0x1B38` at `be90ff`–`be9134`. Keyboard: `be909d: lea edi,[esi+0x18f8]`, `be90a3: lea eax,[esi+0x19f8]`, `be90ab: call 0xbffa60` (copy 0x100), then `GetDeviceState(0x100, edi)`.
+  The values are relative deltas, not positions. The data format at `0x00EB960C` has `dwFlags` 2 (`DIDF_RELAXIS`, `dinput.h:626`), and a runtime log confirms it: on 2026-12-20, in gamepad mode, the look hook logged `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`, small per-frame values. In game, the camera turned with the mouse and did not jump
+- Open: nothing
 
 ### Mouse axis getter
 
@@ -351,8 +409,9 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   be819a  mov    eax,DWORD PTR [ecx+0x1b24]
   be81a0  ret    0x4
   ```
-  13 callers (`call 0xbe8170`): `0x0061F9F2`, `0x0061FA01`, `0x0062773D`, `0x00627746`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E`, `0x0076EF4C`, `0x0076EF59`, `0x0077C24D`, `0x0077C25C`, `0x0077C269`. Outside the poll and the constructor, no other code reads `+0x1B24` or `+0x1B28` directly
-- Open: answered for the camera look: `0x0077C24D`/`0x0077C25C`/`0x0077C269` (see "Look input source switch"), taken only when `IsGamepadMode` is false. `0x0062773D`/`0x00627746` in `0x006275F0` throw their results away: `eax` is not read before `62775d: call 0x619620` or `627767: mov ecx,[esi+0x28]` overwrites it. `0x0076EF4C`/`0x0076EF59` (in `0x0076EF30`) add X and Y times `fMouseSensitivity` to `[this+0x718]`/`[this+0x71C]` with no gamepad check; which camera that is (a free or debug camera?) is not checked. `0x0061F9F2`, `0x0061FA01`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E` are not looked at
+  13 callers (`call 0xbe8170`): `0x0061F9F2`, `0x0061FA01`, `0x0062773D`, `0x00627746`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E`, `0x0076EF4C`, `0x0076EF59`, `0x0077C24D`, `0x0077C25C`, `0x0077C269`. Outside the poll and the constructor, no other code reads `+0x1B24` or `+0x1B28` directly.
+  The camera look uses `0x0077C24D`/`0x0077C25C`/`0x0077C269` (see "Look input source switch"), only when `IsGamepadMode` is false. `0x0062773D`/`0x00627746` in `0x006275F0` throw their results away: `eax` is not read before `62775d: call 0x619620` or `627767: mov ecx,[esi+0x28]` overwrites it. `0x0076EF4C`/`0x0076EF59` (in `0x0076EF30`) add X and Y times `fMouseSensitivity` to `[this+0x718]`/`[this+0x71C]` with no gamepad check
+- Open: which camera `0x0076EF30` moves (a free or debug camera?). `0x0061F9F2`, `0x0061FA01`, `0x00627CC4`, `0x0065AF8D`, `0x0068AD49`, `0x0068AD5E` are not looked at
 
 ### XInput pad state
 
@@ -370,8 +429,9 @@ SDK headers in `.toolchain/winsdk/sdk/include/um/` (`dinput.h`, `Xinput.h`).
   be7f3e  je     0xbe7f70
   be7f40  movsx  eax,WORD PTR ds:0x11795aa  ; sThumbLY
   ```
-  Other readers of `0x011795C0`: `0x00BE7F4A`, `0x00BE7F5D`, `0x00BE8C30`, `0x00BE92F0`, `0x00BE9392`, `0x00BE95E9`, `0x00BE97BA`, `0x00BE9851`
-- Open: answered: it is not what the look code checks. Gamepad mode is `IsGamepadMode` (`0x00477B00`), which reads `0x01075B28` and `0x01075CAC` (see "Gamepad mode"). This byte only gates the stick getters at `0x00BE7EE0`, and it reads 0 while the "360 Controller" option is off, because the option also sets `OSInputGlobals+0x00`
+  Other readers of `0x011795C0`: `0x00BE7F4A`, `0x00BE7F5D`, `0x00BE8C30`, `0x00BE92F0`, `0x00BE9392`, `0x00BE95E9`, `0x00BE97BA`, `0x00BE9851`.
+  This byte is not what the look code checks. Gamepad mode is `IsGamepadMode` (`0x00477B00`), which reads `0x01075B28` and `0x01075CAC` (see "Gamepad mode"). It only gates the stick getters at `0x00BE7EE0`, and it reads 0 while the "360 Controller" option is off, because the option also sets `OSInputGlobals+0x00`
+- Open: nothing
 
 ## Gamepad mode
 
@@ -770,8 +830,10 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   - stick, both axes: `77c09c`–`77c0ab` sets `edi` and `[esp+0x20]` after two pushes (= `[esp+0x18]`); `77c0c8 xor edi,edi` / `77c0ca mov [esp+0x18],edi`; `77c0e2 mov esi,[esp+0x14]` before `77c0ea`; `77c21b mov edi,eax` / `77c21d mov [esp+0x18],eax`; `77c231 mov esi,eax` / `77c233 mov [esp+0x14],esi`; the negations at `77c239`/`77c23b` and `77c243`/`77c245` write both
   - stick, `0x0107BA67` set: `77c05f`–`77c066` sets `edi` and `[esp+0x18]`, or `77c087`/`77c089` zeroes both; `[esp+0x14]` is still 0 from `77bfe0`, and `77c272` loads it into `esi`
   - mouse: `77c252 mov edi,eax` / `77c258 mov [esp+0x1c],edi` after one push (= `[esp+0x18]`); `77c272 mov esi,[esp+0x14]`
-  Uses after the site: `77c4bb: test edi,edi`, `77c4ce: fild [esp+0x18]`, `77c61c: test esi,esi`, `77c620: fild [esp+0x14]`, `77c64d: test edi,edi`, `77c651: test esi,esi`
-- Open: in the `0x0107BA67` branch the right stick's Y goes to `[esp+0x1c]` (`77c03d: mov [esp+0x24],eax` after two pushes), the slot the mouse path fills with the wheel, and `esi` stays 0, so a hook here adds mouse X and Y in that branch too. `0x0107BA67` means the view button is held (see "Hold-to-orbit look flags"). Confirmed in game on 2026-12-20: the plugin log has `look hook: installed at 0x0077C276, stub at 0x79AA1F70` (so the 7 bytes matched before patching) and `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`. In game, mouse and stick together turn the camera in first person, menus work, and invert-Y flips both
+  Uses after the site: `77c4bb: test edi,edi`, `77c4ce: fild [esp+0x18]`, `77c61c: test esi,esi`, `77c620: fild [esp+0x14]`, `77c64d: test edi,edi`, `77c651: test esi,esi`.
+  In the `0x0107BA67` branch the right stick's Y goes to `[esp+0x1c]` (`77c03d: mov [esp+0x24],eax` after two pushes), the slot the mouse path fills with the wheel, and `esi` stays 0, so a hook here adds mouse X and Y in that branch too. `0x0107BA67` means the view button is held (see "Hold-to-orbit look flags").
+  Confirmed in game on 2026-12-20: the plugin log has `look hook: installed at 0x0077C276, stub at 0x79AA1F70` (so the 7 bytes matched before patching) and `look hook: first mouse add: mouse (-2, 3), stick (0, 0), added (-2, 3)`. In game, mouse and stick together turn the camera in first person, menus work, and invert-Y flips both
+- Open: nothing
 
 ### Look hook floating-point state
 
@@ -893,7 +955,8 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77dcd6  fadd   DWORD PTR ds:0x107ba14
   ```
   Settings, with `pefile` (vtable, value, name): `0x00F5E970` 0.25 "fVanityModeDelay", `0x00F5E9D0` 30.0 "fVanityModeXMult", `0x00F5E9DC` 10.0 "fVanityModeYMult". Other writes: `76cc37` and `76cc68`, in `0x0076CC20`, which clears all three flags
-- Open: why the stick's X does not turn the orbit camera in game; not needed by the plugin. In game on 2026-12-20, the maintainer held Toggle POV: the mouse circled the camera left and right and did nothing up and down; the stick's up and down zoomed, and its left and right did nothing. That last part is unexplained: the game was locked at 60 frames per second, where the stick should circle at about 30 degrees per second. Running `0x0077BFF7`-`0x0077C276` and `0x0077C45E`-`0x0077C490` in an emulator (Unicorn) gives the same: full X turns 0.5 degrees per frame at 60 and 0 at 80, and X with Y at 9000, past the dead zone, turns 0. Not measured: the frame time and the stick values the game has at that moment
+  In game on 2026-12-20, the maintainer held Toggle POV: the mouse circled the camera left and right and did nothing up and down; the stick's up and down zoomed, and its left and right did nothing
+- Open: why the stick's X does not turn the orbit camera in game; not needed by the plugin. The game was locked at 60 frames per second, where the stick should circle at about 30 degrees per second. Running `0x0077BFF7`-`0x0077C276` and `0x0077C45E`-`0x0077C490` in an emulator (Unicorn) gives the same: full X turns 0.5 degrees per frame at 60 and 0 at 80, and X with Y at 9000, past the dead zone, turns 0. Not measured: the frame time and the stick values the game has at that moment
 
 ### Auto vanity mode
 
@@ -932,7 +995,8 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   78aaef  mov    BYTE PTR ds:0x107ba5b,0x1
   ```
   Setting initialiser: `cf93c2: push 0xe18fa8` ("bDisableAutoVanityMode:General"), `cf93c7: mov ecx,0x107bc60`
-- Open: a gyro that is never quite still would keep this mode from starting. In game on 2026-12-20 the mode still started with the gyro always on and the controller lying on a desk; holding it in the hand was not reported
+  In game on 2026-12-20 the mode still started with the gyro always on and the controller lying on a desk
+- Open: whether a gyro held in the hand, never quite still, keeps this mode from starting. Expected from the code, not reported from a test
 
 ### Control names
 
