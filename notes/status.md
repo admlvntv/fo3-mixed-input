@@ -15,15 +15,13 @@ is the entry point for players; `docs/steam-input.md` is the setup guide.
 The source comments explain the asm stub, the patch bytes and the terms used, for
 readers new to the code.
 
-**Next step:** work through the unknowns below, so that everything the plugin
-relies on is documented and nothing is left as a magic value.
+**Next step:** release 1.0.1 (see "Releases"). Everything the plugin relies on is
+documented; the list below is finished.
 
-## Next: the unknowns
+## The unknowns (finished)
 
-The goal is an answer with evidence for each `Open` line in
-`notes/addresses.md`, starting with what the plugin's own code touches. One
-branch per group. Proposed next branch: decide with the maintainer how far to go
-with group 5, the only one left.
+The goal was an answer with evidence for each `Open` line in
+`notes/addresses.md` that the plugin's own code touches, one branch per group.
 
 1. **Zoom factor** ("Look turn scale"). Done: the current field of view divided
    by the `fDefaultWorldFOV` setting. Optional checks in game, with
@@ -46,15 +44,14 @@ with group 5, the only one left.
 4. **Stick scaling** ("Stick scaling", "Look frame time"). Done: the whole
    formula, checked against the game's code in an emulator. The game cuts the
    stick's turn to a whole number every frame and loses the rest, so a slightly
-   pushed stick turns slower than its settings say. The plugin leaves that alone;
-   it already carries the mouse's fractions over.
-5. **Input code the plugin does not use.** The other callers of the XInput
-   imports, the mouse axis getter, `IsGamepadMode` and the input poll, the
-   joystick fields, and the INI name of the 360 Controller option. Lowest
-   priority: decide with the maintainer how far to go.
-
-Along the way, tidy `Open` lines that hold an answer instead of a question.
-Most of this is disassembly; what needs the game running goes to the maintainer.
+   pushed stick turns slower than its settings say. The plugin leaves that alone:
+   it is the game's own behaviour, and changing how the stick feels is outside
+   this mod's scope. The mouse is not affected, because the plugin carries its
+   fractions over.
+5. **Input code the plugin does not use.** Not needed, decided with the
+   maintainer on 2026-12-20: the other callers of the XInput imports, the mouse
+   axis getter, `IsGamepadMode` and the input poll, the joystick fields, and the
+   INI name of the 360 Controller option. Their `Open` lines stay as they are.
 
 ## Releases
 
