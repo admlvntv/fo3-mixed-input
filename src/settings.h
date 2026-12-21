@@ -14,6 +14,13 @@ struct Settings
     // the camera the same amount whether aiming down the sights or not.
     bool mouseIgnoreZoom = true;
 
+    // Lets the mouse move the Pip-Boy map, fast travel (left click) and set the
+    // marker (right click) in gamepad mode.
+    bool mapMouse = false;
+
+    // How far the map moves per mouse count. Negative: the other way.
+    float mapMouseScale = 1.0f;
+
     // Writes the dots per 360 the camera turns at, worked out and measured, to
     // the log. For tuning Steam Input.
     bool tuningLog = false;

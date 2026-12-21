@@ -4,6 +4,7 @@
 #include "fose_api.h"
 #include "log.h"
 #include "look_hook.h"
+#include "map_hook.h"
 #include "settings.h"
 #include "tuning_log.h"
 #include "version.h"
@@ -62,6 +63,7 @@ extern "C" bool __cdecl FOSEPlugin_Load(const FOSEInterface*)
     // A failed hook leaves the game as it was; the plugin stays loaded so the
     // log says why.
     InstallLookHook(settings);
+    InstallMapHook(settings);
     log_file::Write("load: ok");
     return true;
 }
