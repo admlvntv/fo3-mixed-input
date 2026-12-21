@@ -7,10 +7,10 @@ Last updated: 2026-12-21.
 
 ## Where it stands
 
-The camera part is finished, tested in game, and released as 1.0.1.
+The camera part is finished, tested in game, and first released as 1.0.0.
 
 The Pip-Boy map can take the mouse too in gamepad mode (`bMapMouse`, off by
-default). Finished and tested in game on 2026-12-21; not released yet.
+default). Finished and tested in game on 2026-12-21; part of 1.1.0.
 
 - Moving the mouse moves the view over the map, with no button held. Left click
   fast travels and right click sets the marker, at the map's crosshair.
@@ -22,7 +22,8 @@ Nothing is in progress. "Ideas for later" lists what could come next.
 ## Releasing
 
 Raise both version constants in `src/main.cpp` in a PR. After it is merged, push
-a tag `v<version>` on `main`; `release.yml` builds and publishes the zip.
+a tag `v<version>` on `main`; `release.yml` builds and publishes the zip. Then
+add a short description of what is new above "What's Changed" in the release.
 
 ## Known limits
 
