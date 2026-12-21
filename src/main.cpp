@@ -16,8 +16,8 @@ namespace
 constexpr char kPluginName[] = "fo3_mixed_input";
 // Raise both for every release: the number goes to FOSE, the name to the log.
 // The name matches the release tag without its v.
-constexpr std::uint32_t kPluginVersion = 2;
-constexpr char kPluginVersionName[] = "1.0.1";
+constexpr std::uint32_t kPluginVersion = 3;
+constexpr char kPluginVersionName[] = "1.1.0";
 
 HMODULE g_module = nullptr;
 }
