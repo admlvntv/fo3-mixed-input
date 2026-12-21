@@ -7,8 +7,19 @@ Last updated: 2026-12-20.
 
 ## Where it stands
 
-The plugin is finished: feature-complete, tested in game, and released as 1.0.1.
-No other work is planned.
+The camera part is finished, tested in game, and released as 1.0.1.
+
+In progress, on branch `map-mouse`: optional mouse control of the Pip-Boy map
+in gamepad mode, off by default.
+
+- Moving the mouse moves the map, with no button held. Left click fast travels
+  and right click sets the marker, on whatever is under the map's crosshair.
+- The gamepad keeps working as before: left stick up and down zooms, right stick
+  moves the map, A fast travels.
+
+Possible next step, not started: a mouse cursor in the other menus. The game has
+its own "cursor active" byte, but about 40 places check it, so it needs an
+investigation first.
 
 ## Releasing
 
