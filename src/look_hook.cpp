@@ -14,8 +14,8 @@
 // There X is in edi and [esp+0x18], Y in esi and [esp+0x14]; the game reads
 // both copies later. The stub lets AddMouseToLook change the stack copies,
 // reloads the registers from them, replays the cmp and jumps back to the je
-// after it. It also passes ebp, the look handler's this, for the tuning log
-// (notes/addresses.md, "Look heading read").
+// after it. It also passes ebp, the look handler's this, for the seated check and
+// the tuning log (notes/addresses.md, "Look heading read").
 //
 // The stub saves the general registers but not the floating-point ones: at the
 // site the game has no value of its own in them that it reads later
@@ -40,6 +40,14 @@ bool g_loggedFirstAdd = false;
 
 std::uintptr_t g_lookReturn = game::kLookHookReturn;
 
+bool IsSeated(const void* lookThis)
+{
+    const auto vtable = *reinterpret_cast<const std::uintptr_t* const*>(lookThis);
+    const auto getSitState = reinterpret_cast<game::GetSitStateFn>(
+        vtable[game::kGetSitStateVtableOffset / sizeof(std::uintptr_t)]);
+    return getSitState(lookThis) == game::kSitStateSeated;
+}
+
 void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* lookThis)
 {
     // Outside gamepad mode the game already reads the mouse here.
@@ -59,16 +67,22 @@ void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* lookTh
 
     // The game multiplies the whole look value by the zoom factor after this
     // hook; dividing the mouse part by it first cancels that for the mouse.
-    float zoom = 1.0f;
+    // Seated, the game leaves the factor out for X, so there is nothing to
+    // cancel (notes/addresses.md, "Seated heading").
+    float zoomX = 1.0f;
+    float zoomY = 1.0f;
     if (g_ignoreZoom)
     {
         const float turnScale = ZoomTurnScale();
         if (turnScale >= kMinZoomTurnScale)
-            zoom = 1.0f / turnScale;
+        {
+            zoomY = 1.0f / turnScale;
+            zoomX = IsSeated(lookThis) ? 1.0f : zoomY;
+        }
     }
 
-    g_restX += static_cast<float>(mouseX) * g_scaleX * zoom;
-    g_restY += static_cast<float>(mouseY) * g_scaleY * zoom;
+    g_restX += static_cast<float>(mouseX) * g_scaleX * zoomX;
+    g_restY += static_cast<float>(mouseY) * g_scaleY * zoomY;
     const auto addX = static_cast<std::int32_t>(g_restX);  // truncates toward zero
     const auto addY = static_cast<std::int32_t>(g_restY);
     g_restX -= static_cast<float>(addX);

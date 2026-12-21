@@ -13,7 +13,10 @@
 namespace
 {
 constexpr char kPluginName[] = "fo3_mixed_input";
-constexpr std::uint32_t kPluginVersion = 1;
+// Raise both for every release: the number goes to FOSE, the name to the log.
+// The name matches the release tag without its v.
+constexpr std::uint32_t kPluginVersion = 2;
+constexpr char kPluginVersionName[] = "1.0.1";
 
 HMODULE g_module = nullptr;
 }
@@ -36,7 +39,7 @@ extern "C" bool __cdecl FOSEPlugin_Query(const FOSEInterface* fose, PluginInfo* 
         return false;
 
     log_file::Open(g_module);
-    log_file::Write("%s version %u", kPluginName, kPluginVersion);
+    log_file::Write("%s version %s", kPluginName, kPluginVersionName);
     log_file::Write("exe file version: %s", GetExeFileVersion().c_str());
     log_file::Write("FOSE version: 0x%08X, runtime version: 0x%08X", fose->foseVersion,
                     fose->runtimeVersion);

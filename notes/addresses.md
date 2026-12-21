@@ -608,7 +608,9 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 
 - Kind: address
 - Value: after the switch, X (`[esp+0x18]`) and Y (`[esp+0x14]`) are multiplied by `fMouseSensitivity` (`0x0107BCE0`) and passed to `0x00765400` (X) and `0x007654D0` (Y) on `this`. The second branch is the orbit camera (see "Hold-to-orbit look flags"): with `0x0107BA5B` or `0x0107BA67` set, and the player's fade state 0 (see "Actor fade state"), they are added to the orbit angles `0x0107BDC0` (X) and `0x0107BDB8` (Y) instead, and the player does not turn. X is multiplied by `fVanityModeXMult` (30), Y by `fVanityModeYMult` (10), and both by the frame time and π/180; `fMouseSensitivity` is not used. There the gamepad check is repeated: in gamepad mode Y is dropped
-- Status: verified (the data flow); unverified (what `0x00765400` and `0x007654D0` turn)
+- What the two calls do: `0x00765400` adds its argument to the heading, `0x007654D0` adds its argument to the pitch, in radians (see "Actor pitch and heading")
+- When the heading turns: only if the player's sit state (vtable `+0x214`) is 0. In state 4, seated, X × `fMouseSensitivity` goes to the seated heading instead, without the zoom factor f (see "Seated heading"). In any other state X does nothing. Nor does it while `[this+0xFC]` is not 0 (`77c508`), the process's vtable `+0x3E0` returns 10 (`77c517`), or a skip flag is set (`77c527`, see "Look code skip flags"). Y has none of these conditions
+- Status: verified
 - Found: 2026-12-20, objdump
 - Evidence:
   ```
@@ -641,7 +643,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   77c642  call   0x7654d0
   ```
   `0x007654D0` adds its argument to `[this+0x20]` and calls `0x00765440`: `7654d0: fld DWORD PTR [ecx+0x20]`, `7654d4: fadd DWORD PTR [esp+0x8]`, `7654e3: call 0x765440`. `0x00765400` gets a value from `this` vtable `+0x2BC`, adds its argument, and passes it to vtable `+0x2C4`
-- Open: whether `[this+0x20]` is pitch and vtable `+0x2BC`/`+0x2C4` get and set heading (they would be, if `this` is the player's `Actor`). Not checked at runtime
+- Open: nothing the plugin needs. What `[this+0xFC]` is was not looked into
 
 ### Look hook site
 
@@ -875,7 +877,7 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
 ### Look turn scale
 
 - Kind: address
-- Value: the turn passed to `0x00765400` (heading) is X × `fMouseSensitivity` (`0x0107BCE0`) × f, and the one passed to `0x007654D0` (pitch) is Y × `fMouseSensitivity` × f. f is 1, unless the float at `0x0116DA00` is greater than the float at `[*0x0107A224 + 0xBC]`, in which case f is the second divided by the first. The heading turn is applied only when `ebp` vtable `+0x214` returns 0 (4 takes another path that writes `[ebp+0x640]`)
+- Value: the turn passed to `0x00765400` (heading) is X × `fMouseSensitivity` (`0x0107BCE0`) × f, and the one passed to `0x007654D0` (pitch) is Y × `fMouseSensitivity` × f. Seated, X is not multiplied by f (see "Seated heading"). f is 1, unless the float at `0x0116DA00` is greater than the float at `[*0x0107A224 + 0xBC]`, in which case f is the second divided by the first. The heading turn is applied only when `ebp` vtable `+0x214` returns 0 (4 takes another path that writes `[ebp+0x640]`)
 - Status: verified (the arithmetic, and at runtime that the heading turn is in radians: a mouse count turns the heading by fMouseScaleX × fMouseSensitivity × f radians; what the two floats are: see "Field of view settings" and "SceneGraph current field of view"). The guess that f is 1 unless zoomed was wrong: unzoomed, f was 0.733333 in the 2026-12-20 test
 - Meaning: f is the field of view (FOV) last set on the world scene graph, divided by the `fDefaultWorldFOV` setting, and never more than 1
 - Found: 2026-12-20, objdump
@@ -1096,4 +1098,112 @@ static initialisers that construct each `Setting` (`push <name>; mov ecx,<settin
   7868c7  fstp   DWORD PTR ds:0x107ba1c
   ```
   Radians, a lead: the pitch setter `0x00765440` clamps against `0xE17CA0`/`0xE17CA4` (`pefile`: -1.5533431 and 1.5533431, ±89° in radians) and, in some states, 40.0 (`0xF5EB78`) × 0.0174532924 (`0xDC2DF0`, π/180)
-- Open: the range the heading wraps in. The first read of the 2026-12-20 test was `tuning: first frame: heading 3.14159`, which fits both [0, 2π) and (-π, π]. The tuning log does not depend on it, because it wraps each frame's change into (-π, π]
+- What it returns: for the player, slot `+0x2BC` is `0x0076D250`: the heading field `+0x28` plus the seated heading `+0x640`, wrapped to [0, 2π). See "Actor pitch and heading" and "Seated heading"
+- Open: nothing the plugin needs
+
+### Actor pitch and heading
+
+- Kind: offset
+- Value: in the look handler's `this`, the player: pitch is the float at `+0x20`, positive looking down; heading is the float at `+0x28`, positive turning right. Both are in radians. `+0x24` is the third angle, Y. The functions, all `__thiscall`:
+  - `0x00765430` `float GetPitch(this)`: returns `+0x20`
+  - `0x00765440` `void SetPitch(this, float)`: clamps to ±1.5533431 (±89°) and stores with `0x004E8710`. In sit states 1 to 5 the upper limit is `fSittingMaxLookingDown` (`0x00F5EB78`, 40 degrees)
+  - `0x007654D0` `void AddPitch(this, float)`
+  - `0x0076D250`, player's vtable `+0x2BC`, `float GetHeading(this, int)`; `0x006F9DC0` is the one for other actors, and returns `+0x28`
+  - `0x006F7190`, vtable `+0x2C4`, `void SetHeading(this, float)`: does nothing unless `[this+0xFC]` is 0 or 4, then goes to `0x00765230`, which wraps the value and stores it with `0x004E8750`, or in some states returns without storing (vtable `+0x230` not 0, among others)
+  - `0x00765400` `void AddHeading(this, float)`: get, add, set
+
+  Names are ours
+- Range of the heading: [0, 2π). `0x00475910` does the wrap: it adds 2π once to a negative value, then takes the remainder by 2π. A value below -2π would stay negative; one frame's turn does not get there
+- Status: verified (disassembly); the heading also at runtime ("Look turn scale")
+- Found: 2026-12-20, objdump, `pefile` (constants, names, vtable by RTTI name)
+- Evidence: the console command `GetAngle` names the fields. Its entry at `0x00F54CB8` (name string "GetAngle") has the handler `0x00522A90`, which calls `0x0050ECF0` with the axis letter:
+  ```
+  50ecfb  mov    ecx,DWORD PTR [eax+0x20]
+  50ecfe  mov    edx,DWORD PTR [eax+0x24]
+  50ed01  mov    eax,DWORD PTR [eax+0x28]
+  50ed04  mov    DWORD PTR [esp],ecx
+  50ed0b  mov    DWORD PTR [esp+0x8],eax
+  50ed11  sub    eax,0x58                   ; 'X'
+  50ed14  mov    DWORD PTR [esp+0x4],edx
+  50ed1c  je     0x50ed34
+  50ed1e  sub    eax,0x1                    ; 'Y'
+  50ed21  je     0x50ed2e
+  50ed23  sub    eax,0x1                    ; 'Z'
+  50ed28  fld    DWORD PTR [esp+0x8]        ; Z: +0x28
+  50ed34  fld    DWORD PTR [esp]            ; X: +0x20
+  50ed37  fmul   QWORD PTR ds:0xdcd110      ; 57.29578, radians to degrees
+  ```
+  `SetAngle` (entry `0x00F54CE0`, handler `0x00532550`) multiplies by π/180 and calls the three stores, through `0x00522B50`: X `522bae: call 0x4e8710`, Y `522b9d: call 0x4e8730`, Z `522b8c: call 0x4e8750`.
+
+  `this` is the player: one caller of the look handler loads the player pointer itself (`695b7f: mov ecx,DWORD PTR ds:0x107a104`, `695b88: call 0x77b3a0`), and another is the player's per-frame update (`0x00788350`, slot `+0x2F8` of the `PlayerCharacter` vtable `0x00E18114`; `788382: mov ebx,ecx`, `7889ce: mov ecx,ebx`, `7889d3: call 0x77b3a0`). In that vtable, `+0x2BC` is `0x0076D250` and `+0x2C4` is `0x006F7190`.
+
+  The pitch clamp and store:
+  ```
+  765441  fld    DWORD PTR ds:0xe17ca4      ; upper limit 1.5533431
+  765456  call   edx                        ; vtable +0x100: 1 for the player (52a5e0: mov al,0x1)
+  765466  call   edx                        ; vtable +0x214, the sit state
+  765468  add    eax,0xffffffff
+  76546b  cmp    eax,0x4
+  76546e  ja     0x765480                   ; not 1 to 5: keep the limit
+  765470  fld    DWORD PTR ds:0xf5eb78      ; fSittingMaxLookingDown, 40
+  765476  fmul   QWORD PTR ds:0xdc2df0      ; pi/180
+  765480  fld    DWORD PTR ds:0xe17ca0      ; lower limit -1.5533431
+  ...
+  4e8719  fstp   DWORD PTR [ecx+0x20]
+  ```
+  The setting's name at `0x00F5EB7C` is "fSittingMaxLookingDown", and it is the upper limit: so positive is down.
+
+  The heading store, and the wrap (`0xDC0760` is 2π, 6.2831855):
+  ```
+  76529a  call   0x475910                   ; wrap
+  765363  call   0x4e8750                   ; stores +0x28, wraps again
+
+  475910  fldz
+  475912  fld    DWORD PTR [esp+0x4]
+  475916  fcom   st(1)
+  47591c  test   ah,0x5
+  47591f  fld    QWORD PTR ds:0xdc0760      ; 2pi
+  475925  jp     0x47594b                   ; not negative
+  475927  fadd   st(1),st                   ; negative: + 2pi
+  475935  call   0xc0345a                   ; fmod
+  47594b  fcom   st(1)
+  47594f  test   ah,0x41
+  475952  jp     0x47596a                   ; below 2pi: return as it is
+  475954  call   0xc0345a
+  ```
+  Positive heading is right: the look code adds X to it, and moving the mouse right (positive X) turns the camera right in game
+- Runtime: the first read of the 2026-12-20 test, `tuning: first frame: heading 3.14159`, is inside this range. The tuning log does not depend on the range: it wraps each frame's change into (-π, π]
+- Lead: `vendor/fose/src/fose/fose/GameObjects.h:66` (`rotX, rotY, rotZ`, `0x020`)
+- Open: nothing the plugin needs
+
+### Seated heading
+
+- Kind: offset
+- Value: the float at `+0x640` in the player: how far, in radians, the player looks to the side of the way the seat faces. In sit state 4 the look code adds X × `fMouseSensitivity` to it and clamps it to ±π/2, and does not turn the heading field `+0x28`. The zoom factor f is not applied to X here
+- Sit state: vtable `+0x214`, `0x0070C8C0`, returns `[this+0x19C]`. 4 is seated: the console command `GetSitting` (entry `0x00F56450`) returns 3 for it
+- Status: verified (disassembly; in game on 2026-12-20, that the uncorrected mouse turned faster seated than standing, and that leaving X undivided fixes it)
+- Found: 2026-12-20, objdump, `pefile` (constants, command table)
+- Evidence:
+  ```
+  77c53d  call   eax                        ; vtable +0x214
+  77c53f  cmp    eax,0x4
+  77c542  jne    0x77c5ab
+  77c544  fld    DWORD PTR [esp+0x80]       ; X * fMouseSensitivity
+  77c54b  fadd   DWORD PTR [ebp+0x640]
+  77c55f  fst    DWORD PTR [ebp+0x640]
+  77c565  fcom   QWORD PTR ds:0xe01368      ; -pi/2
+  77c574  fld    DWORD PTR ds:0xdb8850      ; -pi/2
+  77c57c  fcomp  QWORD PTR ds:0xdce6b8      ; pi/2
+  77c589  fld    DWORD PTR ds:0xdc076c      ; pi/2
+  77c58f  fstp   DWORD PTR [ebp+0x640]
+  77c5a9  jmp    0x77c61c                   ; past the * f at 77c5ff, to Y
+
+  76d256  call   0x6f9dc0                   ; the player's GetHeading: +0x28
+  76d25f  fld    DWORD PTR [esi+0x640]
+  76d266  fadd   DWORD PTR [esp+0x8]
+  76d275  call   0x475910                   ; wrap
+  ```
+  `GetSitting`, `0x0050F9D0`: `50f9fc: call edx` (vtable `+0x214`), `50fa08: jmp DWORD PTR [eax*4+0x50fa5c]` after subtracting 1; the table (`pefile`) sends state 4 to `0x0050FA15`, which adds 1 three times
+- What this means for the plugin: with `bMouseIgnoreZoom=1` the look hook divides the mouse counts by f, because the game multiplies by it. Seated, the game does not do that for X, so dividing made the mouse turn 1/f times as far sideways as standing: 1.36 times where f is 0.733 ("Look turn scale"). The maintainer saw the faster turn in game. The hook therefore reads the sit state and leaves X undivided in state 4. Y is multiplied by f as usual, and is still divided
+- Lead: `vendor/xnvse/nvse/nvse/GameProcess.h:983` (`kSitSleepState_Sitting = 0x4`)
+- Open: nothing the plugin needs

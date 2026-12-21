@@ -22,7 +22,7 @@ relies on is documented and nothing is left as a magic value.
 
 The goal is an answer with evidence for each `Open` line in
 `notes/addresses.md`, starting with what the plugin's own code touches. One
-branch per group. Proposed next branch: heading and pitch.
+branch per group. Proposed next branch: stick scaling.
 
 1. **Zoom factor** ("Look turn scale"). Done: the current field of view divided
    by the `fDefaultWorldFOV` setting. Optional checks in game, with
@@ -35,10 +35,13 @@ branch per group. Proposed next branch: heading and pitch.
    only, and mouse movement ends the idle camera. Not explained: the stick
    does not turn the orbit camera in game, though by the code it should, slowly,
    at 60 frames per second. The plugin does not depend on it.
-3. **Heading and pitch** ("Look rotation apply", "Look heading read"). Confirm
-   the pitch field and the heading getter and setter, and the range the heading
-   wraps in. Some of this is already answered in "Look heading read" but still
-   listed as open in "Look rotation apply".
+3. **Heading and pitch** ("Look rotation apply", "Actor pitch and heading",
+   "Seated heading"). Done: the fields, getters and setters are confirmed, and
+   the heading wraps in [0, 2π). Found on the way: when the player sits in a
+   chair, the game turns a separate angle and does not apply the zoom factor to
+   it, but the look hook still cancelled that factor, so the mouse turned too far
+   sideways (seen in game). The hook now skips the correction for X while seated.
+   Checked in game: fixed.
 4. **Stick scaling** ("Look input source switch"). The formula from the stick to
    the look value, including frame time.
 5. **Input code the plugin does not use.** The other callers of the XInput
@@ -48,6 +51,12 @@ branch per group. Proposed next branch: heading and pitch.
 
 Along the way, tidy `Open` lines that hold an answer instead of a question.
 Most of this is disassembly; what needs the game running goes to the maintainer.
+
+## Releases
+
+Released: 1.0.0. Next: 1.0.1, the seated mouse look fix. To release: raise both
+version constants in `src/main.cpp` in a PR, and after it is merged push a tag
+`v<version>` on `main`. `release.yml` builds and publishes the zip.
 
 ## Open pull requests
 
@@ -83,6 +92,8 @@ open, ask before branching.
 6. With `bTuningLog=1`, right stick still: turn full circles with no weapon and
    aiming several weapons. Every `tuning: full turn` line should measure the
    same dots per 360 as the computed one.
+7. With `bMouseIgnoreZoom=1`, sit in a chair in first person: a sideways mouse
+   movement should turn the view as far as the same one does standing.
 
 ## Ideas for later
 
