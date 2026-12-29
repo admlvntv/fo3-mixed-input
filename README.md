@@ -124,13 +124,16 @@ disassembly or runtime evidence for each.
 ## About this project
 
 I also made this project to learn the basics of agentic workflows and coding
-with LLMs. The code, the reverse engineering and the notes were written with
-[Claude Code](https://claude.com/claude-code). I set the rules, made the design
-decisions and tested in game, and every change reached `main` through a pull
-request I merged. `CLAUDE.md` and `.claude/` hold the instructions and tooling
-the agent worked with. They include the rule that every address must be backed
-by evidence in `notes/addresses.md`, and the one-branch-per-session,
-pull-request-only workflow.
+with LLMs. The code, the reverse engineering and the notes were originally
+written with [Claude Code](https://claude.com/claude-code). I set the rules,
+made the design decisions and tested in game, and every change reached `main`
+through a pull request I merged. `CLAUDE.md` and `.claude/` hold the
+instructions and tooling the agent worked with. They include the rule that every
+address must be backed by evidence in `notes/addresses.md`, and the
+one-branch-per-session, pull-request-only workflow.
+
+I am now redoing the reverse engineering on my own in Ghidra, to understand it
+and check it. This is in progress.
 
 ## License
 
