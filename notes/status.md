@@ -3,7 +3,7 @@
 Where the work stands, so any session on any machine can pick up from here.
 Update this file at the end of every branch, in that branch's PR.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-29.
 
 ## Where it stands
 
@@ -16,6 +16,12 @@ default). Finished and tested in game on 2026-12-21; part of 1.1.0.
   fast travels and right click sets the marker, at the map's crosshair.
 - The gamepad keeps working as before: left stick up and down zooms, right stick
   moves the map, A fast travels.
+
+The README starts with a demo clip, `docs/media/demo.gif`. Its input is
+scripted and the controller's tilt is worked out from the mouse movement, so it
+shows no real gyro and no flick stick. The full-quality video is attached to the
+1.1.0 release, and the README links to it there. `scripts/demo/README.md` says how
+to make the clip again.
 
 Nothing is in progress. "Ideas for later" lists what could come next.
 
@@ -88,6 +94,9 @@ The map:
 
 ## Ideas for later
 
+- A demo clip played by hand with a real gyro. The Steam Controller's raw reports
+  can be read while Steam uses it (`/dev/hidraw*`, report 0x42, about 260 per
+  second, gyro included), so the overlay could show the real motion.
 - A mouse cursor in the other menus. The game has its own switch for it ("Cursor
   active byte" in `notes/addresses.md`), but about 40 places check it, so it
   needs an investigation first.
