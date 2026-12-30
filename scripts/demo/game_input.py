@@ -5,13 +5,11 @@ Every write first checks that the game has focus, so a take can't type into anot
 import subprocess
 import threading
 import time
-from pathlib import Path
 
 import evdev
 from evdev import ecodes
 
 GAME_WINDOW = "steam_app_22370"
-KWIN_SCRIPTS = Path(__file__).resolve().parent
 
 # Our name for each axis: its evdev code and its value when fully pushed.
 AXES = {
@@ -28,20 +26,11 @@ class LostFocus(Exception):
     """The game is not the focused window."""
 
 
-def kwin(path, *args):
-    command = ["qdbus6", "org.kde.KWin", path, *args]
-    return subprocess.run(command, capture_output=True, text=True).stdout.strip()
-
-
-def unload_kwin_script(name):
-    kwin("/Scripting", "org.kde.kwin.Scripting.unloadScript", name)
-
-
-def run_kwin_script(name):
-    unload_kwin_script(name)
-    script = str(KWIN_SCRIPTS / f"{name}.js")
-    number = kwin("/Scripting", "org.kde.kwin.Scripting.loadScript", script, name)
-    kwin(f"/Scripting/Script{number}", "org.kde.kwin.Script.run")
+def window_class(window_id):
+    command = ["xprop", "-id", window_id, "WM_CLASS"]
+    output = subprocess.run(command, capture_output=True, text=True).stdout
+    names = output.split('"')[1::2]  # WM_CLASS(STRING) = "instance", "class"
+    return names[-1] if names else None
 
 
 def find_device(name, event_type):
@@ -61,32 +50,31 @@ class GameInput:
         self.mouse = find_device("Steam Controller Puck", ecodes.EV_REL)
 
     def __enter__(self):
-        self.journal = subprocess.Popen(
-            ["journalctl", "--user", "--follow", "--lines=0", "--output=cat"],
-            stdout=subprocess.PIPE, text=True)
+        # Prints a line now and each time another window becomes active. The game is an X11
+        # window; while a Wayland window is active, X11 reports one that isn't the game.
+        self.active_window = subprocess.Popen(
+            ["xprop", "-spy", "-root", "_NET_ACTIVE_WINDOW"], stdout=subprocess.PIPE, text=True)
         threading.Thread(target=self._follow_focus, daemon=True).start()
-        time.sleep(0.4)  # let journalctl start before the script reports
-        run_kwin_script("report_focus")
         return self
 
     def __exit__(self, *_):
         self._release_all()
-        unload_kwin_script("report_focus")
-        self.journal.terminate()
+        self.active_window.terminate()
 
     def _follow_focus(self):
-        for line in self.journal.stdout:
-            if "FO3FOCUS|" in line:
-                self.focused_window = line.strip().split("|")[-1]
+        for line in self.active_window.stdout:
+            self.focused_window = None  # unknown until its class is read
+            self.focused_window = window_class(line.split()[-1])
+        self.focused_window = None  # xprop stopped, so nothing is known any more
 
-    def focus_game(self, timeout=5):
-        run_kwin_script("focus_game")
+    def wait_for_focus(self, timeout=30):
+        if self.focused_window != GAME_WINDOW:
+            print("Click on the game window to start.")
         deadline = time.monotonic() + timeout
         while self.focused_window != GAME_WINDOW:
             if time.monotonic() > deadline:
-                raise LostFocus(self.focused_window)
+                raise LostFocus
             time.sleep(0.05)
-        unload_kwin_script("focus_game")
         time.sleep(2)  # let the game settle after the switch
 
     def set_axes(self, **positions):
@@ -107,7 +95,7 @@ class GameInput:
 
     def _check_focus(self):
         if self.focused_window != GAME_WINDOW:
-            raise LostFocus(self.focused_window)
+            raise LostFocus
 
     def _release_all(self):
         for code, _ in AXES.values():

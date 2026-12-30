@@ -119,7 +119,7 @@ def main():
 
     with GameInput() as game:
         try:
-            game.focus_game()
+            game.wait_for_focus()
             recorder = start_recorder(name)
             try:
                 time.sleep(1.5)  # let the recorder start
@@ -128,8 +128,8 @@ def main():
             finally:
                 recorder.send_signal(signal.SIGINT)
                 recorder.wait(20)
-        except LostFocus as window:
-            sys.exit(f"Stopped: the game lost focus to '{window}'.")
+        except LostFocus:
+            sys.exit("Stopped: the game window is not focused.")
     save_log(name, samples)
     print(f"Recorded {video_path(name)}")
 
