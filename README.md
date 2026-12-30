@@ -2,6 +2,10 @@
 
 Gyro and flick stick aiming for Fallout 3 with a controller.
 
+[![Fallout 3 played with a controller: the sticks move and look, then mouse movement alone aims at three targets](docs/media/demo.gif)](https://github.com/admlvntv/fo3-mixed-input/releases/download/v1.1.0/demo-1080p60.mp4)
+
+*Scripted input. Overlay shows the inputs sent to the game.*
+
 Fallout 3 reads either a controller or a mouse, never both at once: in gamepad
 mode it ignores the mouse. Steam Input can send a virtual controller and mouse
 movement (gyro, flick stick, trackpad) at the same time, but the game only
