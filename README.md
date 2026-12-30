@@ -1,4 +1,4 @@
-# fo3-mixed-input
+# Fallout 3 Mixed Input
 
 Gyro and flick stick aiming for Fallout 3 with a controller.
 
