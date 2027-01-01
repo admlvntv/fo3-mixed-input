@@ -44,8 +44,12 @@ std::int32_t AddCounts(std::int32_t stick, float counts)
     return stick + static_cast<std::int32_t>(std::clamp(units, -kMax, kMax));
 }
 
-// x and y are the right stick after the dead zone. Returns nonzero to leave out
-// the game's own pan for this call.
+// What OnMapPan tells PanHookStub to do next: carry on with the game's own code
+// that moves the map, or jump past it.
+constexpr int kRunGamePan = 0;
+constexpr int kSkipGamePan = 1;
+
+// x and y are the right stick after the dead zone.
 int __cdecl OnMapPan(void* menu, std::int32_t* x, std::int32_t* y, int code)
 {
     // The game calls the handler once a frame with kMapInputFrame, then again
@@ -53,18 +57,18 @@ int __cdecl OnMapPan(void* menu, std::int32_t* x, std::int32_t* y, int code)
     // After a mouse move the second one has a still stick, and would end the
     // move at once.
     if (code != game::kMapInputFrame)
-        return g_mouseMoved;
+        return g_mouseMoved ? kSkipGamePan : kRunGamePan;
 
     g_mouseMoved = false;
     g_stickMoved = *x != 0 || *y != 0;
 
     const std::int32_t tab = game::OpenMapTab(menu);
     if (tab != game::kMapTabLocal && tab != game::kMapTabWorld)
-        return 0;
+        return kRunGamePan;
 
     void* const input = game::InputState();
     if (input == nullptr)
-        return 0;
+        return kRunGamePan;
 
     // Both actions open a message box, so nothing else happens this frame.
     if (game::IsMouseButtonPressed(input, game::kMouseButtonLeft))
@@ -72,19 +76,19 @@ int __cdecl OnMapPan(void* menu, std::int32_t* x, std::int32_t* y, int code)
         // The same call the game makes when A is pressed.
         log_file::Write("map hook: left click");
         game::PressMapA(menu);
-        return 1;
+        return kSkipGamePan;
     }
     if (game::IsMouseButtonPressed(input, game::kMouseButtonRight))
     {
         // The same call the game makes for the right button in keyboard mode.
         log_file::Write("map hook: right click");
         game::ClickMapSetMarker(menu);
-        return 1;
+        return kSkipGamePan;
     }
 
     const game::MouseMovement mouse = game::ReadMouseMovement(input);
     if (mouse.IsZero())
-        return 0;
+        return kRunGamePan;
 
     // The view follows the mouse, as it does the stick. Stick Y is positive
     // upward and mouse Y downward, so Y changes sign.
@@ -98,7 +102,7 @@ int __cdecl OnMapPan(void* menu, std::int32_t* x, std::int32_t* y, int code)
         log_file::Write("map hook: first mouse move: mouse (%d, %d), total (%d, %d)", mouse.x,
                         mouse.y, *x, *y);
     }
-    return 0;
+    return kRunGamePan;
 }
 
 // naked, and the [esp + ...] offsets count what the stub itself has pushed: see
@@ -118,7 +122,7 @@ __declspec(naked) void PanHookStub()
         push    esi                         // menu
         call    OnMapPan
         add     esp, 16                     // drop the 4 arguments (__cdecl)
-        test    eax, eax
+        test    eax, eax                    // kRunGamePan or kSkipGamePan
         popad                               // leaves the flags alone
         jnz     skip
         mov     ebx, [esp + 0x18]           // X, with the mouse added

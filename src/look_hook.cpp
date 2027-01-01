@@ -13,8 +13,8 @@
 // There X is in edi and [esp+0x18], Y in esi and [esp+0x14]; the game reads
 // both copies later. The stub lets AddMouseToLook change the stack copies,
 // reloads the registers from them, replays the cmp and jumps back to the je
-// after it. It also passes ebp, the look handler's this, for the seated check and
-// the tuning log (notes/addresses.md, "Look heading read").
+// after it. It also passes ebp, which holds the player object, for the seated
+// check and the tuning log (notes/addresses.md, "Look heading read").
 //
 // The stub saves the general registers but not the floating-point ones: at the
 // site the game has no value of its own in them that it reads later
@@ -30,18 +30,18 @@ bool g_ignoreZoom = true;
 
 // Below this the zoom factor is taken as broken and the mouse is not
 // compensated, rather than turned by a huge amount.
-constexpr float kMinZoomTurnScale = 0.01f;
+constexpr float kMinZoomFactor = 0.01f;
 
 // Fractions of a count left over by the scale factors, carried to the next
 // frame so slow movement is not lost to rounding.
-float g_restX = 0.0f;
-float g_restY = 0.0f;
+float g_leftoverX = 0.0f;
+float g_leftoverY = 0.0f;
 
 bool g_loggedFirstAdd = false;
 
 std::uintptr_t g_lookReturn = game::kLookHookReturn;
 
-void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* lookThis)
+void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* player)
 {
     // Outside gamepad mode the game already reads the mouse here.
     if (!game::IsGamepadMode())
@@ -53,7 +53,7 @@ void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* lookTh
 
     const game::MouseMovement mouse = game::ReadMouseMovement(input);
     if (TuningLogEnabled())
-        TuningFrame(lookThis, mouse.x, *x);
+        TuningFrame(player, mouse.x, *x);
     if (mouse.IsZero())
         return;
 
@@ -61,24 +61,24 @@ void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* lookTh
     // hook; dividing the mouse part by it first cancels that for the mouse.
     // Seated, the game leaves the factor out for X, so there is nothing to
     // cancel (notes/addresses.md, "Seated heading").
-    float zoomX = 1.0f;
-    float zoomY = 1.0f;
+    float zoomCorrectionX = 1.0f;
+    float zoomCorrectionY = 1.0f;
     if (g_ignoreZoom)
     {
-        const float turnScale = game::ZoomFactor();
-        if (turnScale >= kMinZoomTurnScale)
+        const float zoomFactor = game::ZoomFactor();
+        if (zoomFactor >= kMinZoomFactor)
         {
-            zoomY = 1.0f / turnScale;
-            zoomX = game::IsSeated(lookThis) ? 1.0f : zoomY;
+            zoomCorrectionY = 1.0f / zoomFactor;
+            zoomCorrectionX = game::IsSeated(player) ? 1.0f : zoomCorrectionY;
         }
     }
 
-    g_restX += static_cast<float>(mouse.x) * g_scaleX * zoomX;
-    g_restY += static_cast<float>(mouse.y) * g_scaleY * zoomY;
-    const auto addX = static_cast<std::int32_t>(g_restX);  // truncates toward zero
-    const auto addY = static_cast<std::int32_t>(g_restY);
-    g_restX -= static_cast<float>(addX);
-    g_restY -= static_cast<float>(addY);
+    g_leftoverX += static_cast<float>(mouse.x) * g_scaleX * zoomCorrectionX;
+    g_leftoverY += static_cast<float>(mouse.y) * g_scaleY * zoomCorrectionY;
+    const auto addX = static_cast<std::int32_t>(g_leftoverX);  // truncates toward zero
+    const auto addY = static_cast<std::int32_t>(g_leftoverY);
+    g_leftoverX -= static_cast<float>(addX);
+    g_leftoverY -= static_cast<float>(addY);
 
     if (!g_loggedFirstAdd)
     {
@@ -111,7 +111,7 @@ __declspec(naked) void LookHookStub()
 {
     __asm {
         pushad                              // 0x20 bytes
-        push    ebp                         // lookThis
+        push    ebp                         // player
         lea     eax, [esp + 0x04 + 0x20 + 0x14]  // &Y
         push    eax
         lea     eax, [esp + 0x08 + 0x20 + 0x18]  // &X
