@@ -156,12 +156,12 @@ __declspec(naked) void ResultHookStub()
 }
 }
 
-bool InstallMapHook(const Settings& settings)
+void InstallMapHook(const Settings& settings)
 {
     if (!settings.mapMouse)
     {
         log_file::Write("map hook: off (bMapMouse=0)");
-        return true;
+        return;
     }
     g_scale = settings.mapMouseScale;
 
@@ -169,9 +169,10 @@ bool InstallMapHook(const Settings& settings)
     // own it does what the game does.
     constexpr std::size_t kPanSize = sizeof(game::kMapPanHookOriginal);
     constexpr std::size_t kResultSize = sizeof(game::kMapResultHookOriginal);
-    return CheckBytes(kPanName, game::kMapPanHookSite, game::kMapPanHookOriginal, kPanSize) &&
-           CheckBytes(kResultName, game::kMapResultHookSite, game::kMapResultHookOriginal,
-                      kResultSize) &&
-           WriteJump(kResultName, game::kMapResultHookSite, kResultSize, &ResultHookStub) &&
-           WriteJump(kPanName, game::kMapPanHookSite, kPanSize, &PanHookStub);
+    if (!CheckBytes(kPanName, game::kMapPanHookSite, game::kMapPanHookOriginal, kPanSize) ||
+        !CheckBytes(kResultName, game::kMapResultHookSite, game::kMapResultHookOriginal,
+                    kResultSize))
+        return;
+    if (WriteJump(kResultName, game::kMapResultHookSite, kResultSize, &ResultHookStub))
+        WriteJump(kPanName, game::kMapPanHookSite, kPanSize, &PanHookStub);
 }

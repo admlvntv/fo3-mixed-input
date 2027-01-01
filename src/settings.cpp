@@ -1,6 +1,7 @@
 #include "settings.h"
 
 #include "log.h"
+#include "plugin_path.h"
 
 #include <cstdlib>
 #include <string>
@@ -24,34 +25,34 @@ float ReadFloat(const std::wstring& path, const wchar_t* section, const wchar_t*
     }
     return value;
 }
+
+bool ReadBool(const std::wstring& path, const wchar_t* section, const wchar_t* key, bool fallback)
+{
+    return GetPrivateProfileIntW(section, key, fallback, path.c_str()) != 0;
+}
 }
 
 Settings LoadSettings(HMODULE plugin)
 {
     Settings settings;
 
-    wchar_t path[MAX_PATH];
-    const DWORD length = GetModuleFileNameW(plugin, path, MAX_PATH);
-    if (length == 0 || length == MAX_PATH)
+    const std::wstring path = PluginFilePath(plugin, L".ini");
+    if (path.empty())
     {
         log_file::Write("settings: no plugin path, using defaults");
         return settings;
     }
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES)
+        log_file::Write("settings: no %ls, using defaults", path.c_str());
 
-    std::wstring iniPath(path, length);
-    iniPath.replace(iniPath.find_last_of(L'.'), std::wstring::npos, L".ini");
-    if (GetFileAttributesW(iniPath.c_str()) == INVALID_FILE_ATTRIBUTES)
-        log_file::Write("settings: no %ls, using defaults", iniPath.c_str());
+    settings.mouseScaleX = ReadFloat(path, L"Look", L"fMouseScaleX", settings.mouseScaleX);
+    settings.mouseScaleY = ReadFloat(path, L"Look", L"fMouseScaleY", settings.mouseScaleY);
+    settings.mouseIgnoreZoom =
+        ReadBool(path, L"Look", L"bMouseIgnoreZoom", settings.mouseIgnoreZoom);
+    settings.mapMouse = ReadBool(path, L"Map", L"bMapMouse", settings.mapMouse);
+    settings.mapMouseScale = ReadFloat(path, L"Map", L"fMapMouseScale", settings.mapMouseScale);
+    settings.tuningLog = ReadBool(path, L"Debug", L"bTuningLog", settings.tuningLog);
 
-    settings.mouseScaleX = ReadFloat(iniPath, L"Look", L"fMouseScaleX", settings.mouseScaleX);
-    settings.mouseScaleY = ReadFloat(iniPath, L"Look", L"fMouseScaleY", settings.mouseScaleY);
-    settings.mouseIgnoreZoom = GetPrivateProfileIntW(L"Look", L"bMouseIgnoreZoom",
-                                                     settings.mouseIgnoreZoom, iniPath.c_str()) != 0;
-    settings.mapMouse =
-        GetPrivateProfileIntW(L"Map", L"bMapMouse", settings.mapMouse, iniPath.c_str()) != 0;
-    settings.mapMouseScale = ReadFloat(iniPath, L"Map", L"fMapMouseScale", settings.mapMouseScale);
-    settings.tuningLog =
-        GetPrivateProfileIntW(L"Debug", L"bTuningLog", settings.tuningLog, iniPath.c_str()) != 0;
     log_file::Write("settings: fMouseScaleX=%g fMouseScaleY=%g bMouseIgnoreZoom=%d bTuningLog=%d",
                     settings.mouseScaleX, settings.mouseScaleY, settings.mouseIgnoreZoom,
                     settings.tuningLog);

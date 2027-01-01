@@ -17,6 +17,7 @@ add_library(fo3_mixed_input SHARED
     src/look_hook.cpp
     src/map_hook.cpp
     src/patch.cpp
+    src/plugin_path.cpp
     src/settings.cpp
     src/tuning_log.cpp
     src/version.cpp

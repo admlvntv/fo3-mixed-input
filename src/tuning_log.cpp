@@ -83,7 +83,8 @@ void LogFullTurn()
     const double turns = std::fabs(g_turn.angle) / kTwoPi;
     const double measured = std::fabs(g_turn.counts) / turns;
     const float sensitivity = game::MouseSensitivity();
-    const bool zoomChanged = g_turn.maxZoomFactor - g_turn.minZoomFactor > 0.001f * g_turn.maxZoomFactor;
+    const bool zoomChanged =
+        g_turn.maxZoomFactor - g_turn.minZoomFactor > 0.001f * g_turn.maxZoomFactor;
     log_file::Write("tuning: full turn: measured %.1f dots per 360 (%.0f counts, %.1f degrees); "
                     "computed %.1f (fMouseSensitivity %g, fMouseScaleX %g, zoom factor %g)%s",
                     measured, g_turn.counts, g_turn.angle * 180.0 / kPi,

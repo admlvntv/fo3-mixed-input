@@ -1,5 +1,7 @@
 #include "log.h"
 
+#include "plugin_path.h"
+
 #include <cstdarg>
 #include <cstdio>
 #include <string>
@@ -14,15 +16,12 @@ void log_file::Open(HMODULE plugin)
     if (g_file != INVALID_HANDLE_VALUE)
         return;
 
-    wchar_t path[MAX_PATH];
-    const DWORD length = GetModuleFileNameW(plugin, path, MAX_PATH);
-    if (length == 0 || length == MAX_PATH)
+    const std::wstring path = PluginFilePath(plugin, L".log");
+    if (path.empty())
         return;
 
-    std::wstring logPath(path, length);
-    logPath.replace(logPath.find_last_of(L'.'), std::wstring::npos, L".log");
-    g_file = CreateFileW(logPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
-                         CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    g_file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
+                         FILE_ATTRIBUTE_NORMAL, nullptr);
 }
 
 void log_file::Write(const char* format, ...)

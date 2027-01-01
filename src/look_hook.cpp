@@ -152,13 +152,13 @@ __declspec(naked) void LookHookStub()
 }
 }
 
-bool InstallLookHook(const Settings& settings)
+void InstallLookHook(const Settings& settings)
 {
     g_scaleX = settings.mouseScaleX;
     g_scaleY = settings.mouseScaleY;
     g_ignoreZoom = settings.mouseIgnoreZoom;
 
     constexpr std::size_t kSize = sizeof(game::kLookHookOriginal);
-    return CheckBytes(kName, game::kLookHookSite, game::kLookHookOriginal, kSize) &&
-           WriteJump(kName, game::kLookHookSite, kSize, &LookHookStub);
+    if (CheckBytes(kName, game::kLookHookSite, game::kLookHookOriginal, kSize))
+        WriteJump(kName, game::kLookHookSite, kSize, &LookHookStub);
 }
