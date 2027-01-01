@@ -3,7 +3,7 @@
 Where the work stands, so any session on any machine can pick up from here.
 Update this file at the end of every branch, in that branch's PR.
 
-Last updated: 2026-12-29.
+Last updated: 2027-01-01.
 
 ## Where it stands
 
@@ -23,6 +23,9 @@ shows no real gyro and no flick stick. The full-quality video is attached to the
 1.1.0 release, and the README links to it there. `scripts/demo/README.md` says how
 to make the clip again.
 
+The mod is also on Nexus Mods, at <https://www.nexusmods.com/fallout3/mods/27910>,
+since 2027-01-01, starting with 1.1.0.
+
 Nothing is in progress. "Ideas for later" lists what could come next.
 
 ## Releasing
@@ -30,6 +33,9 @@ Nothing is in progress. "Ideas for later" lists what could come next.
 Raise both version constants in `src/main.cpp` in a PR. After it is merged, push
 a tag `v<version>` on `main`; `release.yml` builds and publishes the zip. Then
 add a short description of what is new above "What's Changed" in the release.
+
+Upload the same zip to the Nexus Mods page by hand, and raise the version there
+too.
 
 ## Known limits
 
