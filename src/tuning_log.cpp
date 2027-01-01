@@ -3,6 +3,7 @@
 #include "game_access.h"
 #include "log.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <windows.h>
@@ -24,17 +25,28 @@ bool g_enabled = false;
 float g_scaleX = 1.0f;
 bool g_ignoreZoom = true;
 
-bool g_havePrevious = false;
-DWORD g_previousTick = 0;
-float g_previousHeading = 0.0f;
-std::int32_t g_previousMouseX = 0;
-bool g_previousStick = false;
-float g_previousZoomFactor = 1.0f;
+// What the frame before this one looked like.
+struct PreviousFrame
+{
+    bool valid = false;  // false until there has been one
+    DWORD tick = 0;
+    float heading = 0.0f;
+    std::int32_t mouseX = 0;
+    bool stickMoved = false;
+    float zoomFactor = 1.0f;
+};
+PreviousFrame g_previous;
 
-double g_sumCounts = 0.0;
-double g_sumTurn = 0.0;
-float g_minZoomFactor = 1.0f;
-float g_maxZoomFactor = 1.0f;
+// The turn being measured, added up since it started.
+struct TurnMeasurement
+{
+    double counts = 0.0;
+    double angle = 0.0;  // radians
+    float minZoomFactor = 1.0f;
+    float maxZoomFactor = 1.0f;
+};
+TurnMeasurement g_turn;
+
 bool g_loggedStart = false;
 
 // Dots per 360 (the heading is in radians), or 0 if a factor is 0. With
@@ -46,25 +58,37 @@ double ComputedDotsPer360(float sensitivity, float zoomFactor)
     return perCount == 0.0 ? 0.0 : std::fabs(kTwoPi / perCount);
 }
 
-// zoomFactor is the zoom factor of the first frame the new measurement counts.
+// zoomFactor is that of the first frame the new measurement counts.
 void StartOver(float zoomFactor)
 {
-    g_sumCounts = 0.0;
-    g_sumTurn = 0.0;
-    g_minZoomFactor = g_maxZoomFactor = zoomFactor;
+    g_turn = {};
+    g_turn.minZoomFactor = zoomFactor;
+    g_turn.maxZoomFactor = zoomFactor;
+}
+
+// The angle from one heading to another, the short way round. Headings jump
+// between 0 and a full circle, which would otherwise look like a huge turn.
+double AngleBetween(float from, float to)
+{
+    const double angle = static_cast<double>(to) - from;
+    if (angle > kPi)
+        return angle - kTwoPi;
+    if (angle < -kPi)
+        return angle + kTwoPi;
+    return angle;
 }
 
 void LogFullTurn()
 {
-    const double turns = std::fabs(g_sumTurn) / kTwoPi;
-    const double measured = std::fabs(g_sumCounts) / turns;
+    const double turns = std::fabs(g_turn.angle) / kTwoPi;
+    const double measured = std::fabs(g_turn.counts) / turns;
     const float sensitivity = game::MouseSensitivity();
-    const bool zoomChanged = g_maxZoomFactor - g_minZoomFactor > 0.001f * g_maxZoomFactor;
+    const bool zoomChanged = g_turn.maxZoomFactor - g_turn.minZoomFactor > 0.001f * g_turn.maxZoomFactor;
     log_file::Write("tuning: full turn: measured %.1f dots per 360 (%.0f counts, %.1f degrees); "
                     "computed %.1f (fMouseSensitivity %g, fMouseScaleX %g, zoom factor %g)%s",
-                    measured, g_sumCounts, g_sumTurn * 180.0 / kPi,
-                    ComputedDotsPer360(sensitivity, g_previousZoomFactor), sensitivity, g_scaleX,
-                    g_previousZoomFactor,
+                    measured, g_turn.counts, g_turn.angle * 180.0 / kPi,
+                    ComputedDotsPer360(sensitivity, g_previous.zoomFactor), sensitivity, g_scaleX,
+                    g_previous.zoomFactor,
                     zoomChanged ? "; the zoom factor changed during this turn" : "");
 }
 }
@@ -99,36 +123,23 @@ void TuningFrame(const void* player, std::int32_t mouseX, std::int32_t stickX)
                         ComputedDotsPer360(sensitivity, zoomFactor));
     }
 
-    if (!g_havePrevious || now - g_previousTick > kMaxGapMs || g_previousStick)
+    if (!g_previous.valid || now - g_previous.tick > kMaxGapMs || g_previous.stickMoved)
     {
         StartOver(zoomFactor);
     }
     else
     {
-        double turn = static_cast<double>(heading) - g_previousHeading;
-        if (turn > kPi)
-            turn -= kTwoPi;
-        else if (turn < -kPi)
-            turn += kTwoPi;
+        g_turn.counts += g_previous.mouseX;
+        g_turn.angle += AngleBetween(g_previous.heading, heading);
+        g_turn.minZoomFactor = std::min(g_turn.minZoomFactor, g_previous.zoomFactor);
+        g_turn.maxZoomFactor = std::max(g_turn.maxZoomFactor, g_previous.zoomFactor);
 
-        g_sumCounts += g_previousMouseX;
-        g_sumTurn += turn;
-        if (g_previousZoomFactor < g_minZoomFactor)
-            g_minZoomFactor = g_previousZoomFactor;
-        if (g_previousZoomFactor > g_maxZoomFactor)
-            g_maxZoomFactor = g_previousZoomFactor;
-
-        if (std::fabs(g_sumTurn) >= kTwoPi)
+        if (std::fabs(g_turn.angle) >= kTwoPi)
         {
             LogFullTurn();
             StartOver(zoomFactor);
         }
     }
 
-    g_havePrevious = true;
-    g_previousTick = now;
-    g_previousHeading = heading;
-    g_previousMouseX = mouseX;
-    g_previousStick = stickX != 0;
-    g_previousZoomFactor = zoomFactor;
+    g_previous = {true, now, heading, mouseX, stickX != 0, zoomFactor};
 }
