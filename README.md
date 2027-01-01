@@ -38,8 +38,9 @@ also work on Windows, but nobody has tested that yet.
 
 ## Install
 
-1. Download the zip from the
-   [latest release](https://github.com/admlvntv/fo3-mixed-input/releases/latest).
+1. Download the zip from
+   [Nexus Mods](https://www.nexusmods.com/fallout3/mods/27910) or the
+   [latest GitHub release](https://github.com/admlvntv/fo3-mixed-input/releases/latest).
 2. Extract it into the Fallout 3 folder (the one with `Fallout3.exe`), or
    install it with a mod manager. It contains
    `Data/FOSE/Plugins/fo3_mixed_input.dll` and `fo3_mixed_input.ini`.
