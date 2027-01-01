@@ -1,10 +1,9 @@
 #include "look_hook.h"
 
-#include "game.h"
+#include "game_access.h"
 #include "log.h"
 #include "patch.h"
 #include "tuning_log.h"
-#include "zoom.h"
 
 #include <cstdint>
 
@@ -42,29 +41,20 @@ bool g_loggedFirstAdd = false;
 
 std::uintptr_t g_lookReturn = game::kLookHookReturn;
 
-bool IsSeated(const void* lookThis)
-{
-    const auto vtable = *reinterpret_cast<const std::uintptr_t* const*>(lookThis);
-    const auto getSitState = reinterpret_cast<game::GetSitStateFn>(
-        vtable[game::kGetSitStateVtableOffset / sizeof(std::uintptr_t)]);
-    return getSitState(lookThis) == game::kSitStateSeated;
-}
-
 void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* lookThis)
 {
     // Outside gamepad mode the game already reads the mouse here.
-    if (!reinterpret_cast<game::IsGamepadModeFn>(game::kIsGamepadMode)())
+    if (!game::IsGamepadMode())
         return;
 
-    const auto input = *reinterpret_cast<const std::uint8_t* const*>(game::kOSInputGlobalsPtr);
+    const void* const input = game::InputState();
     if (input == nullptr)
         return;
 
-    const auto mouseX = *reinterpret_cast<const std::int32_t*>(input + game::kMouseDeltaXOffset);
-    const auto mouseY = *reinterpret_cast<const std::int32_t*>(input + game::kMouseDeltaYOffset);
+    const game::MouseMovement mouse = game::ReadMouseMovement(input);
     if (TuningLogEnabled())
-        TuningFrame(lookThis, mouseX, *x);
-    if (mouseX == 0 && mouseY == 0)
+        TuningFrame(lookThis, mouse.x, *x);
+    if (mouse.IsZero())
         return;
 
     // The game multiplies the whole look value by the zoom factor after this
@@ -75,16 +65,16 @@ void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* lookTh
     float zoomY = 1.0f;
     if (g_ignoreZoom)
     {
-        const float turnScale = ZoomTurnScale();
+        const float turnScale = game::ZoomFactor();
         if (turnScale >= kMinZoomTurnScale)
         {
             zoomY = 1.0f / turnScale;
-            zoomX = IsSeated(lookThis) ? 1.0f : zoomY;
+            zoomX = game::IsSeated(lookThis) ? 1.0f : zoomY;
         }
     }
 
-    g_restX += static_cast<float>(mouseX) * g_scaleX * zoomX;
-    g_restY += static_cast<float>(mouseY) * g_scaleY * zoomY;
+    g_restX += static_cast<float>(mouse.x) * g_scaleX * zoomX;
+    g_restY += static_cast<float>(mouse.y) * g_scaleY * zoomY;
     const auto addX = static_cast<std::int32_t>(g_restX);  // truncates toward zero
     const auto addY = static_cast<std::int32_t>(g_restY);
     g_restX -= static_cast<float>(addX);
@@ -94,7 +84,7 @@ void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* lookTh
     {
         g_loggedFirstAdd = true;
         log_file::Write("look hook: first mouse add: mouse (%d, %d), stick (%d, %d), added (%d, %d)",
-                        mouseX, mouseY, *x, *y, addX, addY);
+                        mouse.x, mouse.y, *x, *y, addX, addY);
     }
 
     *x += addX;

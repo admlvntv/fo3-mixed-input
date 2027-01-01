@@ -1,6 +1,6 @@
 #include "map_hook.h"
 
-#include "game.h"
+#include "game_access.h"
 #include "log.h"
 #include "patch.h"
 
@@ -36,12 +36,6 @@ std::uintptr_t g_panReturn = game::kMapPanHookReturn;
 std::uintptr_t g_panSkip = game::kMapPanSkip;
 std::uintptr_t g_resultReturn = game::kMapResultHookReturn;
 
-bool IsButtonPressed(void* input, int button)
-{
-    return reinterpret_cast<game::GetMouseButtonFn>(game::kGetMouseButton)(
-               input, button, game::kMouseButtonPressed) != 0;
-}
-
 std::int32_t AddCounts(std::int32_t stick, float counts)
 {
     // Far above any real movement; keeps a wild scale from overflowing.
@@ -64,49 +58,45 @@ int __cdecl OnMapPan(void* menu, std::int32_t* x, std::int32_t* y, int code)
     g_mouseMoved = false;
     g_stickMoved = *x != 0 || *y != 0;
 
-    const auto tab = *reinterpret_cast<const std::int32_t*>(static_cast<std::uint8_t*>(menu) +
-                                                            game::kMapTabOffset);
+    const std::int32_t tab = game::OpenMapTab(menu);
     if (tab != game::kMapTabLocal && tab != game::kMapTabWorld)
         return 0;
 
-    auto* const input = *reinterpret_cast<std::uint8_t**>(game::kOSInputGlobalsPtr);
+    void* const input = game::InputState();
     if (input == nullptr)
         return 0;
 
     // Both actions open a message box, so nothing else happens this frame.
-    if (IsButtonPressed(input, game::kMouseButtonLeft))
+    if (game::IsMouseButtonPressed(input, game::kMouseButtonLeft))
     {
         // The same call the game makes when A is pressed.
         log_file::Write("map hook: left click");
-        reinterpret_cast<game::MapHandleInputFn>(game::kMapHandleInput)(
-            menu, game::kMapInputA, 1.0f);
+        game::PressMapA(menu);
         return 1;
     }
-    if (IsButtonPressed(input, game::kMouseButtonRight))
+    if (game::IsMouseButtonPressed(input, game::kMouseButtonRight))
     {
         // The same call the game makes for the right button in keyboard mode.
         log_file::Write("map hook: right click");
-        reinterpret_cast<game::MapHandleClickFn>(game::kMapHandleClick)(
-            menu, game::kMapClickSetMarker, nullptr);
+        game::ClickMapSetMarker(menu);
         return 1;
     }
 
-    const auto mouseX = *reinterpret_cast<const std::int32_t*>(input + game::kMouseDeltaXOffset);
-    const auto mouseY = *reinterpret_cast<const std::int32_t*>(input + game::kMouseDeltaYOffset);
-    if (mouseX == 0 && mouseY == 0)
+    const game::MouseMovement mouse = game::ReadMouseMovement(input);
+    if (mouse.IsZero())
         return 0;
 
     // The view follows the mouse, as it does the stick. Stick Y is positive
     // upward and mouse Y downward, so Y changes sign.
     g_mouseMoved = true;
-    *x = AddCounts(*x, static_cast<float>(mouseX));
-    *y = AddCounts(*y, -static_cast<float>(mouseY));
+    *x = AddCounts(*x, static_cast<float>(mouse.x));
+    *y = AddCounts(*y, -static_cast<float>(mouse.y));
 
     if (!g_loggedFirstMove)
     {
         g_loggedFirstMove = true;
-        log_file::Write("map hook: first mouse move: mouse (%d, %d), total (%d, %d)", mouseX,
-                        mouseY, *x, *y);
+        log_file::Write("map hook: first mouse move: mouse (%d, %d), total (%d, %d)", mouse.x,
+                        mouse.y, *x, *y);
     }
     return 0;
 }

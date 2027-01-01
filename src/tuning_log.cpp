@@ -1,8 +1,7 @@
 #include "tuning_log.h"
 
-#include "game.h"
+#include "game_access.h"
 #include "log.h"
-#include "zoom.h"
 
 #include <cmath>
 #include <cstdint>
@@ -38,11 +37,6 @@ float g_minTurnScale = 1.0f;
 float g_maxTurnScale = 1.0f;
 bool g_loggedStart = false;
 
-float MouseSensitivity()
-{
-    return *reinterpret_cast<const float*>(game::kMouseSensitivityValue);
-}
-
 // Dots per 360 (the heading is in radians), or 0 if a factor is 0. With
 // bMouseIgnoreZoom the look hook cancels the zoom factor for the mouse.
 double ComputedDotsPer360(float sensitivity, float turnScale)
@@ -50,14 +44,6 @@ double ComputedDotsPer360(float sensitivity, float turnScale)
     const double zoom = g_ignoreZoom ? 1.0 : turnScale;
     const double perCount = static_cast<double>(g_scaleX) * sensitivity * zoom;
     return perCount == 0.0 ? 0.0 : std::fabs(kTwoPi / perCount);
-}
-
-float ReadHeading(const void* lookThis)
-{
-    const auto vtable = *reinterpret_cast<const std::uintptr_t* const*>(lookThis);
-    const auto getHeading = reinterpret_cast<game::GetHeadingFn>(
-        vtable[game::kGetHeadingVtableOffset / sizeof(std::uintptr_t)]);
-    return getHeading(lookThis, 0);
 }
 
 // turnScale is the zoom factor of the first frame the new measurement counts.
@@ -72,7 +58,7 @@ void LogFullTurn()
 {
     const double turns = std::fabs(g_sumTurn) / kTwoPi;
     const double measured = std::fabs(g_sumCounts) / turns;
-    const float sensitivity = MouseSensitivity();
+    const float sensitivity = game::MouseSensitivity();
     const bool zoomChanged = g_maxTurnScale - g_minTurnScale > 0.001f * g_maxTurnScale;
     log_file::Write("tuning: full turn: measured %.1f dots per 360 (%.0f counts, %.1f degrees); "
                     "computed %.1f (fMouseSensitivity %g, fMouseScaleX %g, zoom factor %g)%s",
@@ -100,13 +86,13 @@ bool TuningLogEnabled()
 void TuningFrame(const void* lookThis, std::int32_t mouseX, std::int32_t stickX)
 {
     const DWORD now = GetTickCount();
-    const float heading = ReadHeading(lookThis);
-    const float turnScale = ZoomTurnScale();
+    const float heading = game::ReadHeading(lookThis);
+    const float turnScale = game::ZoomFactor();
 
     if (!g_loggedStart)
     {
         g_loggedStart = true;
-        const float sensitivity = MouseSensitivity();
+        const float sensitivity = game::MouseSensitivity();
         log_file::Write("tuning: first frame: heading %g, fMouseSensitivity %g, zoom factor %g, "
                         "computed %.1f dots per 360",
                         heading, sensitivity, turnScale,
