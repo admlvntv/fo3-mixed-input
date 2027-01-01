@@ -1,10 +1,9 @@
 #include "look_hook.h"
 
-#include "game.h"
+#include "game_access.h"
 #include "log.h"
 #include "patch.h"
 #include "tuning_log.h"
-#include "zoom.h"
 
 #include <cstdint>
 
@@ -14,8 +13,8 @@
 // There X is in edi and [esp+0x18], Y in esi and [esp+0x14]; the game reads
 // both copies later. The stub lets AddMouseToLook change the stack copies,
 // reloads the registers from them, replays the cmp and jumps back to the je
-// after it. It also passes ebp, the look handler's this, for the seated check and
-// the tuning log (notes/addresses.md, "Look heading read").
+// after it. It also passes ebp, which holds the player object, for the seated
+// check and the tuning log (notes/addresses.md, "Look heading read").
 //
 // The stub saves the general registers but not the floating-point ones: at the
 // site the game has no value of its own in them that it reads later
@@ -31,70 +30,82 @@ bool g_ignoreZoom = true;
 
 // Below this the zoom factor is taken as broken and the mouse is not
 // compensated, rather than turned by a huge amount.
-constexpr float kMinZoomTurnScale = 0.01f;
+constexpr float kMinZoomFactor = 0.01f;
 
 // Fractions of a count left over by the scale factors, carried to the next
 // frame so slow movement is not lost to rounding.
-float g_restX = 0.0f;
-float g_restY = 0.0f;
+float g_leftoverX = 0.0f;
+float g_leftoverY = 0.0f;
 
 bool g_loggedFirstAdd = false;
 
 std::uintptr_t g_lookReturn = game::kLookHookReturn;
 
-bool IsSeated(const void* lookThis)
+// What to multiply the mouse movement by to cancel the game's zoom slowdown.
+struct ZoomCorrection
 {
-    const auto vtable = *reinterpret_cast<const std::uintptr_t* const*>(lookThis);
-    const auto getSitState = reinterpret_cast<game::GetSitStateFn>(
-        vtable[game::kGetSitStateVtableOffset / sizeof(std::uintptr_t)]);
-    return getSitState(lookThis) == game::kSitStateSeated;
+    float x = 1.0f;
+    float y = 1.0f;
+};
+
+// The game multiplies the whole look value by the zoom factor after this hook;
+// dividing the mouse part by it first cancels that for the mouse. Seated, the
+// game leaves the factor out for X, so there is nothing to cancel
+// (notes/addresses.md, "Seated heading").
+ZoomCorrection GetZoomCorrection(const void* player)
+{
+    ZoomCorrection correction;
+    if (!g_ignoreZoom)
+        return correction;
+
+    const float zoomFactor = game::ZoomFactor();
+    if (zoomFactor < kMinZoomFactor)
+        return correction;
+
+    correction.y = 1.0f / zoomFactor;
+    if (!game::IsSeated(player))
+        correction.x = correction.y;
+    return correction;
 }
 
-void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* lookThis)
+// Adds counts to leftover, then takes the whole part out and returns it.
+std::int32_t TakeWholeCounts(float& leftover, float counts)
+{
+    leftover += counts;
+    const auto whole = static_cast<std::int32_t>(leftover);  // truncates toward zero
+    leftover -= static_cast<float>(whole);
+    return whole;
+}
+
+// Called by LookHookStub each time the look code runs. x and y are the look value
+// the game is about to turn the camera by.
+void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* player)
 {
     // Outside gamepad mode the game already reads the mouse here.
-    if (!reinterpret_cast<game::IsGamepadModeFn>(game::kIsGamepadMode)())
+    if (!game::IsGamepadMode())
         return;
 
-    const auto input = *reinterpret_cast<const std::uint8_t* const*>(game::kOSInputGlobalsPtr);
+    const void* const input = game::InputState();
     if (input == nullptr)
         return;
 
-    const auto mouseX = *reinterpret_cast<const std::int32_t*>(input + game::kMouseDeltaXOffset);
-    const auto mouseY = *reinterpret_cast<const std::int32_t*>(input + game::kMouseDeltaYOffset);
+    const game::MouseMovement mouse = game::ReadMouseMovement(input);
     if (TuningLogEnabled())
-        TuningFrame(lookThis, mouseX, *x);
-    if (mouseX == 0 && mouseY == 0)
+        TuningFrame(player, mouse.x, *x);
+    if (mouse.IsZero())
         return;
 
-    // The game multiplies the whole look value by the zoom factor after this
-    // hook; dividing the mouse part by it first cancels that for the mouse.
-    // Seated, the game leaves the factor out for X, so there is nothing to
-    // cancel (notes/addresses.md, "Seated heading").
-    float zoomX = 1.0f;
-    float zoomY = 1.0f;
-    if (g_ignoreZoom)
-    {
-        const float turnScale = ZoomTurnScale();
-        if (turnScale >= kMinZoomTurnScale)
-        {
-            zoomY = 1.0f / turnScale;
-            zoomX = IsSeated(lookThis) ? 1.0f : zoomY;
-        }
-    }
-
-    g_restX += static_cast<float>(mouseX) * g_scaleX * zoomX;
-    g_restY += static_cast<float>(mouseY) * g_scaleY * zoomY;
-    const auto addX = static_cast<std::int32_t>(g_restX);  // truncates toward zero
-    const auto addY = static_cast<std::int32_t>(g_restY);
-    g_restX -= static_cast<float>(addX);
-    g_restY -= static_cast<float>(addY);
+    const ZoomCorrection correction = GetZoomCorrection(player);
+    const std::int32_t addX =
+        TakeWholeCounts(g_leftoverX, static_cast<float>(mouse.x) * g_scaleX * correction.x);
+    const std::int32_t addY =
+        TakeWholeCounts(g_leftoverY, static_cast<float>(mouse.y) * g_scaleY * correction.y);
 
     if (!g_loggedFirstAdd)
     {
         g_loggedFirstAdd = true;
         log_file::Write("look hook: first mouse add: mouse (%d, %d), stick (%d, %d), added (%d, %d)",
-                        mouseX, mouseY, *x, *y, addX, addY);
+                        mouse.x, mouse.y, *x, *y, addX, addY);
     }
 
     *x += addX;
@@ -121,7 +132,7 @@ __declspec(naked) void LookHookStub()
 {
     __asm {
         pushad                              // 0x20 bytes
-        push    ebp                         // lookThis
+        push    ebp                         // player
         lea     eax, [esp + 0x04 + 0x20 + 0x14]  // &Y
         push    eax
         lea     eax, [esp + 0x08 + 0x20 + 0x18]  // &X
@@ -141,13 +152,13 @@ __declspec(naked) void LookHookStub()
 }
 }
 
-bool InstallLookHook(const Settings& settings)
+void InstallLookHook(const Settings& settings)
 {
     g_scaleX = settings.mouseScaleX;
     g_scaleY = settings.mouseScaleY;
     g_ignoreZoom = settings.mouseIgnoreZoom;
 
     constexpr std::size_t kSize = sizeof(game::kLookHookOriginal);
-    return CheckBytes(kName, game::kLookHookSite, game::kLookHookOriginal, kSize) &&
-           WriteJump(kName, game::kLookHookSite, kSize, &LookHookStub);
+    if (CheckBytes(kName, game::kLookHookSite, game::kLookHookOriginal, kSize))
+        WriteJump(kName, game::kLookHookSite, kSize, &LookHookStub);
 }

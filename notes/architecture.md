@@ -21,11 +21,12 @@ are in `status.md`.
 | `src/look_hook.cpp` | The look hook: the patch, the asm stub and the mouse add |
 | `src/map_hook.cpp` | The map hooks, for `bMapMouse`: mouse panning and clicks on the Pip-Boy map |
 | `src/patch.cpp` | Checks the game's bytes and writes a jump over them, for both hooks |
-| `src/zoom.h` | Reads the game's zoom factor, for `bMouseIgnoreZoom` |
 | `src/tuning_log.cpp` | The tuning log, for `bTuningLog` |
 | `src/settings.cpp` | Reads the INI |
 | `src/log.cpp` | Log file next to the DLL, rewritten on each launch |
 | `src/version.cpp` | File version of the running exe |
+| `src/plugin_path.cpp` | Paths of the log and the INI, next to the DLL |
+| `src/game_access.h` | Reads the game's memory and calls its functions, so the other files don't handle raw addresses |
 | `src/game.h` | Every game address the plugin uses, each named after its entry in `addresses.md` |
 | `src/fose_api.h` | FOSE plugin ABI |
 | `src/exports.def` | Exports the two entry points under undecorated names |
@@ -50,7 +51,7 @@ mode the hook does nothing, because the game has already read the mouse. In
 gamepad mode it works out, for each axis:
 
 ```
-added = mouse counts × fMouseScale / zoom factor + rest from the last frame
+added = mouse counts × fMouseScale / zoom factor + leftover from the last frame
 ```
 
 - **Mouse counts** are the raw movement the game reads each frame but ignores in
@@ -60,7 +61,7 @@ added = mouse counts × fMouseScale / zoom factor + rest from the last frame
   first cancels that for the mouse. With 0, the hook leaves the division out.
 - **Seated:** the game does not apply the zoom factor to X, so the hook does not
   divide X by it either ("Seated heading").
-- **Rest:** the game takes whole numbers. The fraction cut off is carried over to
+- **Leftover:** the game takes whole numbers. The fraction cut off is carried over to
   the next frame, so slow movement is not lost.
 
 The hook adds the result to the stick's X and Y and hands back to the game, which

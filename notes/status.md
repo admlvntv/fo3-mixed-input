@@ -26,7 +26,14 @@ to make the clip again.
 The mod is also on Nexus Mods, at <https://www.nexusmods.com/fallout3/mods/27910>,
 since 2027-01-01, starting with 1.1.0.
 
-Nothing is in progress. "Ideas for later" lists what could come next.
+The code was tidied up for readability after 1.1.0, with no change meant to how
+the plugin behaves. The three assembly stubs compile to the same instructions as
+before. It has not been run in the game since: do the test below before the next
+release.
+
+Next: explain the code to readers who don't know reverse engineering. That means
+a background section and a worked example in `architecture.md`, and a plain
+description above each assembly stub.
 
 ## Releasing
 
@@ -58,6 +65,10 @@ too.
 - Developed and tested on an exe downgraded with the Fallout Anniversary
   Patcher. A stock 1.7.0.3 exe has not been compared against it; each
   hook refuses to patch if the bytes it replaces differ, and logs why.
+
+- `nan` or `inf` as a scale in the INI is accepted as a number. In the look hook
+  it breaks the leftover carried between frames until the game restarts. To be
+  fixed in its own PR.
 
 ## Test in game (repeat after changes to a hook)
 
