@@ -44,12 +44,31 @@ std::int32_t AddCounts(std::int32_t stick, float counts)
     return stick + static_cast<std::int32_t>(std::clamp(units, -kMax, kMax));
 }
 
+// Turns a mouse click into the matching map action. Returns whether there was one:
+// both open a message box, so nothing else should happen in that frame.
+bool HandleClick(void* menu, void* input)
+{
+    if (game::IsMouseButtonPressed(input, game::kMouseButtonLeft))
+    {
+        log_file::Write("map hook: left click");
+        game::PressMapA(menu);
+        return true;
+    }
+    if (game::IsMouseButtonPressed(input, game::kMouseButtonRight))
+    {
+        log_file::Write("map hook: right click");
+        game::ClickMapSetMarker(menu);
+        return true;
+    }
+    return false;
+}
+
 // What OnMapPan tells PanHookStub to do next: carry on with the game's own code
 // that moves the map, or jump past it.
 constexpr int kRunGamePan = 0;
 constexpr int kSkipGamePan = 1;
 
-// x and y are the right stick after the dead zone.
+// Called by PanHookStub. x and y are the right stick after the dead zone.
 int __cdecl OnMapPan(void* menu, std::int32_t* x, std::int32_t* y, int code)
 {
     // The game calls the handler once a frame with kMapInputFrame, then again
@@ -70,21 +89,8 @@ int __cdecl OnMapPan(void* menu, std::int32_t* x, std::int32_t* y, int code)
     if (input == nullptr)
         return kRunGamePan;
 
-    // Both actions open a message box, so nothing else happens this frame.
-    if (game::IsMouseButtonPressed(input, game::kMouseButtonLeft))
-    {
-        // The same call the game makes when A is pressed.
-        log_file::Write("map hook: left click");
-        game::PressMapA(menu);
+    if (HandleClick(menu, input))
         return kSkipGamePan;
-    }
-    if (game::IsMouseButtonPressed(input, game::kMouseButtonRight))
-    {
-        // The same call the game makes for the right button in keyboard mode.
-        log_file::Write("map hook: right click");
-        game::ClickMapSetMarker(menu);
-        return kSkipGamePan;
-    }
 
     const game::MouseMovement mouse = game::ReadMouseMovement(input);
     if (mouse.IsZero())

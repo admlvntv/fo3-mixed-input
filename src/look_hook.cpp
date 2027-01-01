@@ -41,6 +41,44 @@ bool g_loggedFirstAdd = false;
 
 std::uintptr_t g_lookReturn = game::kLookHookReturn;
 
+// What to multiply the mouse movement by to cancel the game's zoom slowdown.
+struct ZoomCorrection
+{
+    float x = 1.0f;
+    float y = 1.0f;
+};
+
+// The game multiplies the whole look value by the zoom factor after this hook;
+// dividing the mouse part by it first cancels that for the mouse. Seated, the
+// game leaves the factor out for X, so there is nothing to cancel
+// (notes/addresses.md, "Seated heading").
+ZoomCorrection GetZoomCorrection(const void* player)
+{
+    ZoomCorrection correction;
+    if (!g_ignoreZoom)
+        return correction;
+
+    const float zoomFactor = game::ZoomFactor();
+    if (zoomFactor < kMinZoomFactor)
+        return correction;
+
+    correction.y = 1.0f / zoomFactor;
+    if (!game::IsSeated(player))
+        correction.x = correction.y;
+    return correction;
+}
+
+// Adds counts to leftover, then takes the whole part out and returns it.
+std::int32_t TakeWholeCounts(float& leftover, float counts)
+{
+    leftover += counts;
+    const auto whole = static_cast<std::int32_t>(leftover);  // truncates toward zero
+    leftover -= static_cast<float>(whole);
+    return whole;
+}
+
+// Called by LookHookStub each time the look code runs. x and y are the look value
+// the game is about to turn the camera by.
 void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* player)
 {
     // Outside gamepad mode the game already reads the mouse here.
@@ -57,28 +95,11 @@ void __cdecl AddMouseToLook(std::int32_t* x, std::int32_t* y, const void* player
     if (mouse.IsZero())
         return;
 
-    // The game multiplies the whole look value by the zoom factor after this
-    // hook; dividing the mouse part by it first cancels that for the mouse.
-    // Seated, the game leaves the factor out for X, so there is nothing to
-    // cancel (notes/addresses.md, "Seated heading").
-    float zoomCorrectionX = 1.0f;
-    float zoomCorrectionY = 1.0f;
-    if (g_ignoreZoom)
-    {
-        const float zoomFactor = game::ZoomFactor();
-        if (zoomFactor >= kMinZoomFactor)
-        {
-            zoomCorrectionY = 1.0f / zoomFactor;
-            zoomCorrectionX = game::IsSeated(player) ? 1.0f : zoomCorrectionY;
-        }
-    }
-
-    g_leftoverX += static_cast<float>(mouse.x) * g_scaleX * zoomCorrectionX;
-    g_leftoverY += static_cast<float>(mouse.y) * g_scaleY * zoomCorrectionY;
-    const auto addX = static_cast<std::int32_t>(g_leftoverX);  // truncates toward zero
-    const auto addY = static_cast<std::int32_t>(g_leftoverY);
-    g_leftoverX -= static_cast<float>(addX);
-    g_leftoverY -= static_cast<float>(addY);
+    const ZoomCorrection correction = GetZoomCorrection(player);
+    const std::int32_t addX =
+        TakeWholeCounts(g_leftoverX, static_cast<float>(mouse.x) * g_scaleX * correction.x);
+    const std::int32_t addY =
+        TakeWholeCounts(g_leftoverY, static_cast<float>(mouse.y) * g_scaleY * correction.y);
 
     if (!g_loggedFirstAdd)
     {
